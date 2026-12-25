@@ -65,11 +65,11 @@ function makeTreeData(): TreeData {
   const snow: Cluster[] = [];
   const anchors: THREE.Vector3[] = [];
 
-  for (let level = 0; level < 16; level++) {
-    const t = level / 15;
+  for (let level = 0; level < 18; level++) {
+    const t = level / 17;
     const y = Y0 + t * (Y1 - Y0);
     const radius = radiusAt(t);
-    const count = Math.max(5, Math.round(13 - t * 8));
+    const count = Math.max(5, Math.round(14 - t * 9));
     const phase = (level % 2) * 0.19 + rand() * 0.18;
 
     for (let branch = 0; branch < count; branch++) {
@@ -159,8 +159,8 @@ function InstanceSegments({ items }: { items: Segment[] }) {
 
 function InstanceClusters({ items }: { items: Cluster[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
-  const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, flatShading: true }), []);
+  const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 2), []);
+  const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76, flatShading: false }), []);
   const matrix = useMemo(() => new THREE.Matrix4(), []);
   const quaternion = useMemo(() => new THREE.Quaternion(), []);
 
@@ -181,8 +181,9 @@ function InstanceClusters({ items }: { items: Cluster[] }) {
 function Hanging({ position, string = 0.08, children }: { position: THREE.Vector3; string?: number; children: React.ReactNode }) {
   const ref = useRef<THREE.Group>(null);
   const phase = useMemo(() => (position.x * 13.7 + position.z * 7.3) % (Math.PI * 2), [position]);
+  const reducedMotion = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   useFrame(({ clock }) => {
-    if (!ref.current) return;
+    if (!ref.current || reducedMotion) return;
     const t = clock.getElapsedTime();
     ref.current.rotation.z = Math.sin(t * 0.9 + phase) * 0.05;
     ref.current.rotation.x = Math.cos(t * 0.7 + phase) * 0.035;
@@ -201,7 +202,9 @@ function Hanging({ position, string = 0.08, children }: { position: THREE.Vector
 function LightDot({ position, color }: { position: THREE.Vector3; color: string }) {
   const ref = useRef<THREE.Mesh>(null);
   const phase = position.x * 3.1 + position.y * 5.7 + position.z * 2.3;
+  const reducedMotion = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   useFrame(({ clock }) => {
+    if (reducedMotion) return;
     const material = ref.current?.material as THREE.MeshStandardMaterial | undefined;
     if (material) material.emissiveIntensity = 0.5 + Math.sin(clock.getElapsedTime() * 1.35 + phase) * 0.28;
   });
@@ -235,8 +238,9 @@ function Garland({ height }: { height: number }) {
 
 function TopperStar({ y }: { y: number }) {
   const ref = useRef<THREE.Group>(null);
+  const reducedMotion = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   useFrame(({ clock }) => {
-    if (ref.current) ref.current.rotation.y = clock.getElapsedTime() * 0.38;
+    if (ref.current && !reducedMotion) ref.current.rotation.y = clock.getElapsedTime() * 0.38;
   });
   return (
     <group position={[0, y, 0]}>
@@ -321,9 +325,21 @@ export function ChristmasTree({
 
   return (
     <group position={position} scale={scale * (height / HEIGHT)}>
+      <mesh receiveShadow position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.74, 32]} />
+        <meshStandardMaterial color="#18382a" roughness={1} />
+      </mesh>
       <mesh castShadow position={[0, 0.2, 0]}>
-        <cylinderGeometry args={[0.095, 0.13, 0.46, 10]} />
+        <cylinderGeometry args={[0.078, 0.115, 0.46, 12]} />
         <meshStandardMaterial color="#4d321d" roughness={0.92} />
+      </mesh>
+      <mesh castShadow position={[0, 1.08, 0]}>
+        <cylinderGeometry args={[0.018, 0.055, 1.82, 10]} />
+        <meshStandardMaterial color="#3c2a19" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[0, 2.48, 0]}>
+        <coneGeometry args={[0.09, 0.46, 10]} />
+        <meshStandardMaterial color="#1d6845" roughness={0.82} />
       </mesh>
       <InstanceSegments items={data.branches} />
       <InstanceSegments items={data.twigs} />

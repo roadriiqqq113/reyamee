@@ -1,25 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
-
-type SeasonState = 'off' | 'entering' | 'on' | 'exiting';
-
-interface ChristmasContextValue {
-  christmas: boolean;
-  seasonProgress: number;
-  seasonState: SeasonState;
-  toggle: () => void;
-}
-
-const ChristmasContext = createContext<ChristmasContextValue>({
-  christmas: false,
-  seasonProgress: 0,
-  seasonState: 'off',
-  toggle: () => {},
-});
+import { ChristmasContext, type SeasonState } from './christmasContext';
 
 export function ChristmasProvider({ children }: { children: React.ReactNode }) {
   const progressRef = useRef({ value: 0 });
-  const tweenRef = useRef<gsap.core.Tween | null>(null);
+  const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const [seasonProgress, setSeasonProgress] = useState(0);
   const [seasonState, setSeasonState] = useState<SeasonState>('off');
 
@@ -30,45 +15,55 @@ export function ChristmasProvider({ children }: { children: React.ReactNode }) {
   const toggle = useCallback(() => {
     const current = progressRef.current.value;
     const target = current < 0.5 ? 1 : 0;
-    const entering = target > current;
-    tweenRef.current?.kill();
-    setSeasonState(entering ? 'entering' : 'exiting');
-    setTheme(entering);
+    let timeline = timelineRef.current;
 
-    tweenRef.current = gsap.to(progressRef.current, {
-      value: target,
-      duration: 1.7,
-      ease: 'power2.inOut',
-      onUpdate: () => {
-        const progress = progressRef.current.value;
-        setSeasonProgress(progress);
-        document.documentElement.style.setProperty('--season-progress', String(progress));
-      },
-      onComplete: () => {
-        setSeasonProgress(target);
-        setSeasonState(target === 1 ? 'on' : 'off');
-        setTheme(target === 1);
-        tweenRef.current = null;
-      },
-    });
+    if (!timeline) {
+      timeline = gsap.timeline({
+        paused: true,
+        defaults: { ease: 'power2.inOut' },
+        onUpdate: () => {
+          const progress = progressRef.current.value;
+          setSeasonProgress(progress);
+          document.documentElement.style.setProperty('--season-progress', String(progress));
+        },
+        onComplete: () => {
+          progressRef.current.value = 1;
+          setSeasonProgress(1);
+          setSeasonState('on');
+          setTheme(true);
+        },
+        onReverseComplete: () => {
+          progressRef.current.value = 0;
+          setSeasonProgress(0);
+          setSeasonState('off');
+          setTheme(false);
+        },
+      });
+      timeline.to(progressRef.current, { value: 1, duration: 1.7 });
+      timelineRef.current = timeline;
+    }
+
+    setSeasonState(target === 1 ? 'entering' : 'exiting');
+    setTheme(target === 1);
+    if (target === 1) {
+      timeline.play();
+    } else {
+      timeline.reverse();
+    }
   }, [setTheme]);
 
   useEffect(() => {
     setTheme(false);
     document.documentElement.style.setProperty('--season-progress', '0');
-    return () => { tweenRef.current?.kill(); };
+    return () => { timelineRef.current?.kill(); timelineRef.current = null; };
   }, [setTheme]);
 
   const value = useMemo(() => ({
-    christmas: seasonState !== 'off',
+    christmas: seasonProgress > 0.01 || seasonState === 'on',
     seasonProgress,
     seasonState,
     toggle,
   }), [seasonProgress, seasonState, toggle]);
 
   return <ChristmasContext.Provider value={value}>{children}</ChristmasContext.Provider>;
-}
-
-export function useChristmas() {
-  return useContext(ChristmasContext);
 }

@@ -3,7 +3,7 @@ import { Download, FileText, Loader2 } from 'lucide-react';
 import html2canvas from 'html2canvas-pro';
 import jsPDF from 'jspdf';
 import type { Keepsake } from '../content';
-import { useChristmas } from '../lib/christmas';
+import { useChristmas } from '../lib/useChristmas';
 
 const ACCENT_STYLES = {
   gold: { bg: 'linear-gradient(155deg,#f4ede0,#efe6d4,#e6dac4)', band: '#c9a227', ink: '#0b3d2e', chip: 'bg-gold text-emerald-deep' },
@@ -20,17 +20,23 @@ const XMAS_ACCENT_STYLES = {
 export function KeepsakeCard({ item }: { item: Keepsake }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<'png' | 'pdf' | null>(null);
-  const { christmas } = useChristmas();
+  const [exportError, setExportError] = useState(false);
+  const { seasonProgress } = useChristmas();
+  const christmas = seasonProgress > 0.01;
   const palette = christmas ? XMAS_ACCENT_STYLES : ACCENT_STYLES;
   const style = palette[item.accent];
 
   const renderCanvas = useCallback(async () => {
     const node = cardRef.current;
     if (!node) return null;
+    if ('fonts' in document) await document.fonts.ready;
     return html2canvas(node, {
       scale: 3,
       backgroundColor: null,
       useCORS: false,
+      onclone: (documentClone) => {
+        documentClone.documentElement.setAttribute('dir', 'rtl');
+      },
       logging: false,
     });
   }, []);
@@ -38,6 +44,7 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
   const downloadPNG = useCallback(async () => {
     try {
       setBusy('png');
+      setExportError(false);
       const canvas = await renderCanvas();
       if (!canvas) return;
       const url = canvas.toDataURL('image/png');
@@ -45,6 +52,8 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
       a.href = url;
       a.download = `reyam-keepsake-${item.id}.png`;
       a.click();
+    } catch {
+      setExportError(true);
     } finally {
       setBusy(null);
     }
@@ -53,6 +62,7 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
   const downloadPDF = useCallback(async () => {
     try {
       setBusy('pdf');
+      setExportError(false);
       const canvas = await renderCanvas();
       if (!canvas) return;
       const imgW = 105;
@@ -60,6 +70,8 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
       const pdf = new jsPDF({ orientation: imgH > imgW ? 'portrait' : 'landscape', unit: 'mm', format: 'a5' });
       pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - imgW) / 2, (148 - imgH) / 2, imgW, imgH, undefined, 'FAST');
       pdf.save(`reyam-keepsake-${item.id}.pdf`);
+    } catch {
+      setExportError(true);
     } finally {
       setBusy(null);
     }
@@ -127,6 +139,9 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
           تحميل PDF
         </button>
       </div>
+      {exportError && (
+        <p className="mt-2 text-xs text-crimson" role="status">تعذر تجهيز الملف، جرّبي مرة ثانية.</p>
+      )}
     </article>
   );
 }

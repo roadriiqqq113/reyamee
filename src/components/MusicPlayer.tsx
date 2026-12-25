@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useChristmas } from '../lib/christmas';
+import { useChristmas } from '../lib/useChristmas';
 
 interface Track {
   name: string;
@@ -15,7 +15,8 @@ const PLAYLIST: Track[] = [
 ];
 
 export function MusicPlayer() {
-  const { christmas } = useChristmas();
+  const { seasonProgress } = useChristmas();
+  const christmas = seasonProgress > 0.01;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [trackIndex, setTrackIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -24,10 +25,12 @@ export function MusicPlayer() {
   const [error, setError] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
+  const playRequestRef = useRef(0);
 
   const current = PLAYLIST[trackIndex];
 
   const tryPlay = useCallback(async (el: HTMLAudioElement) => {
+    const request = ++playRequestRef.current;
     setError(false);
     setStatus('loading');
     try {
@@ -35,6 +38,7 @@ export function MusicPlayer() {
     } catch { /* load errors surface via play() */ }
     try {
       await el.play();
+      if (request !== playRequestRef.current) return;
       setPlaying(true);
       setStatus('ready');
     } catch {
@@ -42,9 +46,11 @@ export function MusicPlayer() {
       await new Promise((r) => setTimeout(r, 600));
       try {
         await el.play();
+        if (request !== playRequestRef.current) return;
         setPlaying(true);
         setStatus('ready');
       } catch {
+        if (request !== playRequestRef.current) return;
         setPlaying(false);
         setError(true);
         setStatus('idle');
@@ -59,6 +65,7 @@ export function MusicPlayer() {
     if (christmas) {
       if (expanded) tryPlay(el);
     } else {
+      playRequestRef.current++;
       el.pause();
       el.currentTime = 0;
       setPlaying(false);
@@ -96,6 +103,7 @@ export function MusicPlayer() {
     const el = audioRef.current;
     if (!el) return;
     if (playing) {
+      playRequestRef.current++;
       el.pause();
       setPlaying(false);
       setStatus('ready');

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import type { SectionId } from './content';
-import { ChristmasProvider, useChristmas } from './lib/christmas';
+import { ChristmasProvider } from './lib/christmas';
+import { useChristmas } from './lib/useChristmas';
 import { ChristmasToggle } from './components/ChristmasToggle';
 import { MusicPlayer } from './components/MusicPlayer';
 import { BackToIndex, SectionIndexMenu } from './components/Nav';
@@ -42,40 +43,53 @@ function Shell() {
   const { christmas, seasonProgress } = useChristmas();
   const [current, setCurrent] = useState<SectionId>(readHash);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const [, setTransitioning] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
+  const transitioningRef = useRef(false);
+  const routeTimelineRef = useRef<gsap.core.Timeline | null>(null);
 
   const navigate = useCallback((id: SectionId) => {
+    if (transitioningRef.current) return;
     if (id === current) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    transitioningRef.current = true;
     setTransitioning(true);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration = reduced ? 0.01 : 0.45;
 
-    gsap.to(overlayRef.current, {
-      opacity: 1,
-      duration,
-      ease: 'power2.in',
+    routeTimelineRef.current?.kill();
+    const timeline = gsap.timeline({
       onComplete: () => {
+        transitioningRef.current = false;
+        setTransitioning(false);
+        routeTimelineRef.current = null;
+      },
+    });
+    routeTimelineRef.current = timeline;
+    timeline
+      .set(overlayRef.current, { pointerEvents: 'auto' })
+      .to(overlayRef.current, { opacity: 1, duration, ease: 'power2.in' })
+      .call(() => {
         setCurrent(id);
         window.location.hash = id === 'dedication' ? '' : id;
         window.scrollTo({ top: 0, behavior: 'auto' });
-        gsap.to(overlayRef.current, {
-          opacity: 0,
-          duration,
-          delay: 0.15,
-          ease: 'power2.out',
-          onComplete: () => setTransitioning(false),
-        });
-      },
-    });
+      })
+      .to(overlayRef.current, { opacity: 0, duration, delay: 0.15, ease: 'power2.out' })
+      .set(overlayRef.current, { pointerEvents: 'none' });
   }, [current]);
 
   useEffect(() => {
-    const onHash = () => setCurrent(readHash());
+    const onHash = () => {
+      setCurrent(readHash());
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      routeTimelineRef.current?.kill();
+      routeTimelineRef.current = null;
+    };
   }, []);
 
   const SectionComp = current !== 'dedication' ? SECTIONS_MAP[current as Exclude<SectionId, 'dedication'>] : null;
@@ -87,6 +101,7 @@ function Shell() {
         ref={overlayRef}
         className="fixed inset-0 z-[60] pointer-events-none bg-emerald-deep"
         style={{ opacity: 0 }}
+        data-transitioning={transitioning}
         aria-hidden
       />
 

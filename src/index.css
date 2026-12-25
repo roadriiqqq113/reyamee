@@ -16,9 +16,9 @@
   --ink: #2a2118;
   --ink-soft: #5a4c3c;
 
-  --font-display: 'Amiri', serif;
-  --font-body: 'Tajawal', sans-serif;
-  --font-latin: 'Fraunces', serif;
+  --font-display: 'Amiri', 'Noto Naskh Arabic', 'Times New Roman', serif;
+  --font-body: 'Tajawal', 'Noto Sans Arabic', 'Tahoma', sans-serif;
+  --font-latin: 'Fraunces', 'Georgia', serif;
 
   --shadow-card: 0 18px 50px -22px rgba(11, 61, 46, 0.45);
   --shadow-letter: 0 24px 60px -28px rgba(42, 33, 24, 0.5);

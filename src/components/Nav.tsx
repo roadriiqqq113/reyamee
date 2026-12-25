@@ -23,9 +23,19 @@ export function SectionIndexMenu({ current, onNavigate }: {
 
   useEffect(() => {
     const close = () => setOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
     if (open) {
+      const previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
       window.addEventListener('scroll', close, { passive: true });
-      return () => window.removeEventListener('scroll', close);
+      window.addEventListener('keydown', onKey);
+      return () => {
+        document.body.style.overflow = previousOverflow;
+        window.removeEventListener('scroll', close);
+        window.removeEventListener('keydown', onKey);
+      };
     }
   }, [open]);
 
