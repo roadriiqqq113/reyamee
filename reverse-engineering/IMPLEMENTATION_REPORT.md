@@ -120,22 +120,24 @@
 | `npm run typecheck` | Passed |
 | `npm run lint` | Passed |
 | `npm run build` | Passed; Vite reported only its existing large-chunk advisory |
-| Browser console | 0 JavaScript/resource errors |
-| Browser route loop | Passed for all eight route states |
+| Browser console | 0 JavaScript/resource errors; four GPU `ReadPixels` performance warnings were induced by pixel-buffer diagnostics |
+| Browser route loop | Passed for all eight route states; Back and Forward during active curtains followed history and settled cleanly |
 | Letter modal and Escape close | Passed |
 | 390×844 overflow | Passed: 390 px scroll width / 390 px inner width |
-| Christmas entrance/exit | Browser state checked; theme and progress changed continuously and completed toward 0/1 |
-| Rapid seasonal reversal | Rapid toggles reverse the intended destination and reuse the timeline from the current playhead |
-| Screenshot capture | Not produced successfully; the Playwright screenshot tool timed out while waiting for fonts |
+| Christmas entrance/exit | Passed in Chromium; completed at `christmas`/progress `1` and `default`/progress `0` |
+| Rapid seasonal reversal | Passed; rapid enter/exit/enter settled at `christmas`/`1`, then exit settled at `default`/`0` |
+| Music | Play/pause changed the audio element state; next/previous changed tracks; mute/unmute changed volume; deactivation during playback paused/reset the track and hid the player |
+| Keepsake downloads | Actual PNG and portrait/landscape A5 PDFs exist; PNG is 1050×948; PDF page boxes are 595.28×419.53 pt and 419.53×595.28 pt |
+| Screenshots | All six requested desktop/tablet/mobile and default/Christmas captures were created and inspected; see section I |
 
-The browser emitted OpenGL `GL_CLOSE_PATH_NV ReadPixels` performance warnings during screenshots. These were driver-level warnings and did not produce application exceptions.
+Reduced-motion checks used a page-level `matchMedia` override because this browser tool does not expose OS media emulation. Route timing responded to that preference, and source guards disable 3D motion loops; the Christmas GSAP timeline itself still animates under reduced motion (sampled at progress `0.026` after 320 ms).
 
 ## G. Remaining issues
 
-- Amiri, Tajawal and Fraunces WOFF2 subsets are now self-hosted with their SIL Open Font Licenses; the app no longer depends on Google Fonts at runtime.
-- Earlier pre-merge browser smoke testing downloaded a keepsake PNG and PDF. The focused correction pass separately verified the revised A5 geometry for portrait and landscape, but did not re-run those browser downloads.
-- Audio playback was not audibly verified in headless browser testing.
-- Successful screenshot files could not be captured due the screenshot tool timeout; visual review remains incomplete.
+- Amiri, Tajawal and Fraunces WOFF2 subsets are self-hosted with their SIL Open Font Licenses. Chromium reported all three fonts available and the rendered Arabic heading/body and Latin label used the expected families. No active source markup or style requests italic text, so the old Google Fonts italic variants are not used and no local italic files were needed.
+- Audio playback state and local track loading were verified in Chromium, but sound was not audibly evaluated.
+- The tree silhouette, branches/foliage, ornaments, topper, lighting and shadows were not visually verified as rendered: the tree is absent from all six screenshots. At 768×1024 the page had a 768×655 canvas and a non-lost WebGL 2 context, but no tree was visible. No browser JavaScript errors accompanied the blank hero region; the rendering cause remains unresolved.
+- Reduced-motion behavior is incomplete: route timing and motion-loop guards respond to the simulated preference, but the seasonal GSAP transition remains animated.
 - Vite still emits large main/HeroScene chunk advisories. This is a bundle-size advisory, not a build failure.
 
 ## H. Changed files
@@ -173,9 +175,14 @@ Documentation:
 | Check | Result |
 |---|---|
 | Tree geometry source | Verified that both branches and twigs share the corrected Y-axis length scale. |
-| Self-hosted typography | Amiri Arabic, Tajawal Arabic, and Fraunces Latin font faces loaded in Chromium; remote font requests are absent. |
-| PDF fitting | Generated real jsPDF A5 documents with valid image data for both orientations; verified page dimensions, centering, and that each image remains inside a 12 mm safe margin. Browser-generated keepsake downloads were not inspected in this pass. |
-| Screenshot capture | A 1440×900 capture was attempted, but the browser screenshot tool timed out while waiting for fonts. No screenshot was captured; the tree's visual silhouette, ornaments, lighting, shadows, framing, and responsive appearance were therefore not visually confirmed. 768×1024 and 390×844 screenshots were not captured. |
-| Functional retest | The full eight-route, in-transition Back/Forward, rapid multi-letter, music-control, actual download, and reduced-motion checklist was not rerun in this pass. Do not treat those behaviors as newly verified. |
+| Self-hosted typography | `document.fonts.check` passed for Amiri, Tajawal and Fraunces; computed styles for the Arabic hero heading, Arabic body and English label used those families. All observed styles were normal; source search found no italic element/style usage, so no italic files were added. |
+| Actual PDF exports | Verified downloaded one-page A5 landscape `/tmp/playwright-mcp/reyam-keepsake-k1-1.pdf` (MediaBox 595.28×419.53 pt) and portrait `/tmp/playwright-mcp/reyam-keepsake-k1-2.pdf` (MediaBox 419.53×595.28 pt). Verified PNG `/tmp/playwright-mcp/reyam-keepsake-k1-1.png` is 1050×948 px. |
+| Screenshots | Captured and inspected: `/tmp/reyamee-default-1440x900.png`, `/tmp/reyamee-christmas-1440x900.png`, `/tmp/reyamee-default-768x1024.png`, `/tmp/reyamee-christmas-768x1024.png`, `/tmp/reyamee-default-390x844.png`, `/tmp/reyamee-christmas-390x844.png`. Arabic typography, hero/index spacing, cards and fixed controls are visible. The WebGL tree is absent from all six captures, so its shape, decorations, lighting, shadows and framing could not be visually assessed. |
+| Routes and history | All eight hash routes rendered their expected route headings. Back during an active curtain restored `#because` and canceled the pending navigation; Forward during a different active curtain followed browser history to `#openwhen` and settled with the curtain closed. |
+| Seasonal transitions | Rapid enter/exit/enter ended at `christmas`/progress `1`; exit ended at `default`/`0`. |
+| Letters | Rapid multiple-letter opening and Escape-close behavior were verified in the earlier browser pass; see section E. |
+| Music | Play/pause, next/previous track source, mute/unmute volume, and deactivation during active playback were exercised against the actual `<audio>` element. Deactivation produced paused state, `currentTime=0`, and a hidden/collapsed player. Sound was not audibly assessed. |
+| Reduced motion | With a page-level `matchMedia('(prefers-reduced-motion: reduce)')` override, route navigation completed quickly and the tree animation hooks use reduced-motion guards. Seasonal theme progress continued animating (0.026 after 320 ms); native OS-level media emulation and visual motion assessment were unavailable. |
+| Quality checks | `npm run typecheck`, `npm run lint`, and `npm run build` all passed on this verification run. Vite emitted its existing large-chunk advisory. |
 
-The focused pass did not rewrite application copy or change the intended visual design.
+The focused pass did not change application code or rewrite application copy. The missing tree in screenshots and reduced-motion seasonal transition remain unresolved findings; do not treat the 3D visual check as passed.
