@@ -43,7 +43,7 @@ Set `document.documentElement.dataset.theme = 'christmas'` or `default`. Keep th
 
 ## 3D
 
-Recreate the procedural tree from `src/three/ChristmasTree.tsx`. Use 16 levels and the exact profile formula, radial branch layout, 2D radial plane, twigs, icosahedron foliage clusters, snow clusters, 26 ornaments, 22 lights and garland.
+Recreate the procedural tree from `src/three/ChristmasTree.tsx`. Use 18 levels and the exact profile formula, radial branch layout, twigs, detail-2 icosahedron foliage clusters, snow clusters, 26 ornaments, 22 lights, central leader and garland.
 
 Preserve the turntable, camera, lighting and contact shadow. Add a local fallback for remote HDR; do not allow HDR/network failure to unmount the Canvas.
 

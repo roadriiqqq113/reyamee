@@ -21,12 +21,11 @@ The drawer closes on backdrop or close button. It also closes if the page scroll
 
 ## Seasonal interaction
 
-Toggle result is determined by current progress, not the React `christmas` boolean:
+Toggle tracks an intended destination (`0` or `1`) rather than inferring the direction from the numeric midpoint:
 
-- If progress `< 0.5`, target `1`, state `entering`.
-- Otherwise target `0`, state `exiting`.
-- Any active GSAP tween is killed before starting a new one.
-- Each reversal starts from the current progress and interpolates to the opposite target.
+- The first toggle from `off` targets `1`, state `entering`.
+- Repeated toggles reverse the intended destination and play or reverse the paused timeline from the current playhead.
+- Settled completion callbacks normalize progress, state and DOM theme.
 
 The transition lasts 1.7 s with `power2.inOut`. DOM theme changes immediately to entering/exiting at toggle time. Final state normalizes on completion.
 

@@ -5,6 +5,7 @@ import { ChristmasContext, type SeasonState } from './christmasContext';
 export function ChristmasProvider({ children }: { children: React.ReactNode }) {
   const progressRef = useRef({ value: 0 });
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
+  const destinationRef = useRef<0 | 1>(0);
   const [seasonProgress, setSeasonProgress] = useState(0);
   const [seasonState, setSeasonState] = useState<SeasonState>('off');
 
@@ -13,8 +14,8 @@ export function ChristmasProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggle = useCallback(() => {
-    const current = progressRef.current.value;
-    const target = current < 0.5 ? 1 : 0;
+    const target: 0 | 1 = destinationRef.current === 1 ? 0 : 1;
+    destinationRef.current = target;
     let timeline = timelineRef.current;
 
     if (!timeline) {
@@ -55,7 +56,11 @@ export function ChristmasProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setTheme(false);
     document.documentElement.style.setProperty('--season-progress', '0');
-    return () => { timelineRef.current?.kill(); timelineRef.current = null; };
+    return () => {
+      timelineRef.current?.kill();
+      timelineRef.current = null;
+      destinationRef.current = 0;
+    };
   }, [setTheme]);
 
   const value = useMemo(() => ({

@@ -21,7 +21,7 @@ envelope(t) = pow(max(0, 1-t), 0.64) * 0.9 + 0.075
 radiusAt(t) = 0.95 * envelope(clamp(t,0,1))
 ```
 
-Sixteen levels run from y `0.34` to y `2.36`. Each level creates `round(13 - t*8)` branches, with minimum 5. At base t=0, count=13; near tip t=1, count=5. The first 31.5% of the profile is broadest. Branch length is radius × (0.70-0.98), with alternating 1.06/0.92 multipliers.
+Eighteen levels run from y `0.34` to y `2.36`. Each level creates `round(14 - t*9)` branches, with minimum 5. At base t=0, count=14; near tip t=1, count=5. Branch length is radius × (0.70-0.98), with alternating 1.06/0.92 multipliers.
 
 At base branch radius is `0.026 + (1-t)*0.016`; tip branches taper. Twigs use 0.009-0.016 radius. Branch segments are 7-sided cylinders, so the model has stylized, low-faceted geometry.
 
@@ -38,7 +38,7 @@ Each radial branch uses:
 7. Add three icosahedron foliage clusters along each branch.
 8. Every eighth anchor and every second branch-end are used for decorations/lights.
 
-Cluster geometry is subdivided icosahedron (`IcosahedronGeometry(1,1)`) scaled 0.14-0.20 × 0.07-0.105 × 0.14-0.20 near base, then varied per cluster. Clusters are flat-shaded and MeshStandard roughness `0.84`.
+Cluster geometry is a smoother subdivided icosahedron (`IcosahedronGeometry(1,2)`) scaled 0.11-0.16 × 0.065-0.09 × 0.11-0.16 near twigs, with additional variation by branch. Clusters use smooth shading and MeshStandard roughness `0.76`.
 
 ## Tree colors
 
@@ -83,11 +83,11 @@ From `HeroScene.tsx`:
 
 - R3F Canvas dpr `[1,1.6]`.
 - Camera position `[0,1.2,5.8]`, FOV 42°, looks at `[0,0.38,0]`.
-- Ambient: ivory warm, intensity 0.62 normal / 0.55 Christmas.
-- Key directional: position `[2.6,4.2,2.6]`, intensity 1.3, `#FFE3B8`, 1024² shadow map.
-- Fill point: `[-2.4,1.7,1.9]`, intensity 0.4, gold, distance 6.
+- Ambient: ivory warm, intensity interpolated from `0.62` toward `0.55` by season progress.
+- Key directional: position `[2.6,4.2,2.6]`, intensity interpolated from `1.18` toward `1.30`, `#FFE3B8`, 1024² shadow map.
+- Fill points: `[-2.4,1.7,1.9]` and `[2.1,0.9,2.2]`, with progress-dependent gold intensities.
 - Contact shadow: position y `.004`, opacity .32, scale 4.6, blur 2.2, far 1.5.
-- Environment: Drei apartment preset, `environmentIntensity=.3`, not used as background.
+- External environment removed; the scene uses SRGB output and ACES tone mapping (`exposure=1.05`) without an HDR dependency.
 - Snow points: 95, size .024, ivory, opacity `.38 + intensity*.30`, depthWrite false.
 
 ## Live turntable

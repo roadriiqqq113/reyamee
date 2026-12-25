@@ -46,6 +46,7 @@ function Shell() {
   const [transitioning, setTransitioning] = useState(false);
   const transitioningRef = useRef(false);
   const routeTimelineRef = useRef<gsap.core.Timeline | null>(null);
+  const routeTargetRef = useRef<SectionId | null>(null);
 
   const navigate = useCallback((id: SectionId) => {
     if (transitioningRef.current) return;
@@ -55,6 +56,7 @@ function Shell() {
     }
     transitioningRef.current = true;
     setTransitioning(true);
+    routeTargetRef.current = id;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration = reduced ? 0.01 : 0.45;
 
@@ -62,6 +64,7 @@ function Shell() {
     const timeline = gsap.timeline({
       onComplete: () => {
         transitioningRef.current = false;
+        routeTargetRef.current = null;
         setTransitioning(false);
         routeTimelineRef.current = null;
       },
@@ -81,7 +84,21 @@ function Shell() {
 
   useEffect(() => {
     const onHash = () => {
-      setCurrent(readHash());
+      const next = readHash();
+      if (transitioningRef.current) {
+        if (next === routeTargetRef.current) return;
+        routeTimelineRef.current?.kill();
+        routeTimelineRef.current = null;
+        routeTargetRef.current = null;
+        transitioningRef.current = false;
+        routeTargetRef.current = null;
+        setTransitioning(false);
+        if (overlayRef.current) {
+          overlayRef.current.style.opacity = '0';
+          overlayRef.current.style.pointerEvents = 'none';
+        }
+      }
+      setCurrent(next);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('hashchange', onHash);

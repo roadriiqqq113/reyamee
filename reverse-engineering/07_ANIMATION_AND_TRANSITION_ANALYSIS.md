@@ -9,14 +9,14 @@
 - Midpoint: set React route, remove/replace hash, scroll top instantly.
 - Fade out: 0.45 s after 0.15 s delay, `power2.out`.
 - Reduced motion: 0.01 s duration.
-- Rapid double navigation is not guarded: GSAP starts another overlay tween while route state callback can proceed independently.
+- Navigation ignores repeated requests while the route curtain is active. External hash/history changes cancel an active route timeline instead of allowing it to complete the superseded destination.
 
 ## Seasonal GSAP
 
 - Duration: 1.70 s.
 - Ease: `power2.inOut`.
-- Target depends on current numeric progress.
-- Interruption: active tween is killed and new one starts from current progress.
+- Target is tracked independently as `0` or `1`.
+- Interruption: the same paused timeline plays or reverses from its current playhead.
 - Update: React `seasonProgress`, `--season-progress`.
 - Completion: final progress, season state and theme normalized.
 

@@ -406,17 +406,17 @@ function radiusAt(t) {
 }
 ```
 
-- 16 branch levels from t=0 to t=1.
-- Branch count `Math.max(5, Math.round(13 - t*8))`.
+- 18 branch levels from t=0 to t=1.
+- Branch count `Math.max(5, Math.round(14 - t*9))`.
 - Alternating level phase and deterministic radial seed.
 - Branch angle with ±0.12 angle jitter.
 - Branch length = radius × (0.70 to 0.98) × alternating 1.06/0.92.
 - Each branch has start `(0,y,random±0.025)`, mid at 48% plus down bend, end at full length plus down bend.
 - Split each branch into two 7-sided cylinders with tapered radii.
 - Add two 7-sided twig cylinders per branch.
-- Add three flat-shaded subdivided icosahedron foliage clusters along every branch.
+- Add smooth detail-2 icosahedron foliage clusters along every branch.
 - Cluster colors: `#0c3224`, `#124a32`, `#1d6845`, `#32825a`.
-- Foliage roughness 0.84; branch roughness 0.88.
+- Foliage roughness 0.76; branch roughness 0.88.
 - Add sparse snow ellipsoids `#dce9df` above level 5.
 - Add 26 hanging ornaments selected deterministically from 16 kinds.
 - Add 22 light dots on anchors.
@@ -430,11 +430,11 @@ Do not use a generic cone or stacked triangles. The silhouette must taper throug
 - Camera position `[0,1.2,5.8]`, FOV 42, target `[0,0.38,0]`.
 - Scale tree group 1, height 2.69.
 - Wrap tree in a y=-0.98 scene group.
-- Ambient light 0.62 normal / 0.55 Christmas, ivory warm.
-- Key directional at `[2.6,4.2,2.6]`, intensity 1.3, `#ffe3b8`, shadows 1024².
-- Fill point at `[-2.4,1.7,1.9]`, intensity 0.4, `#d9bc63`, distance 6.
+- Ambient light 0.62 to 0.55 by season progress, ivory warm.
+- Key directional at `[2.6,4.2,2.6]`, intensity 1.18 to 1.30 by progress, `#ffe3b8`, shadows 1024².
+- Fill points at `[-2.4,1.7,1.9]` and `[2.1,0.9,2.2]`, with progress-dependent warm gold intensity.
 - Contact shadows y 0.004, opacity 0.32, scale 4.6, blur 2.2, far 1.5.
-- Optional environment preset apartment intensity 0.3, but it must fail gracefully.
+- Do not load a remote HDR environment. Use SRGB output and ACES tone mapping with exposure 1.05.
 
 Garland:
 
@@ -478,13 +478,7 @@ States:
 - `on`: progress 1.
 - `exiting`: progress interpolating toward 0.
 
-Toggle determines target from numeric progress:
-
-```text
-target = progress < 0.5 ? 1 : 0
-```
-
-Set theme immediately. Tween the numeric object over 1.7 s with `power2.inOut`. If clicked again, kill the old tween and begin from current progress in the opposite direction.
+Toggle tracks an intended destination (`0` or `1`) rather than choosing only from numeric progress. The first toggle enters, and rapid repeated toggles reverse the existing destination. Set theme immediately for the destination. A single paused 1.7 s GSAP timeline plays forward from the current playhead to enter and reverses from the current playhead to exit. Do not kill and recreate competing progress tweens.
 
 This is interruptible and reversible.
 
@@ -625,7 +619,7 @@ Do not compare against a stock Christmas landing page or generic cone.
 
 - The app is Arabic RTL and every exact page text is included.
 - The first page is a deep green personal gift hero, not a generic app screen.
-- The central tree is a procedural 16-level radial volume with garland, 26 ornaments, 22 lights and five-point topper.
+- The central tree is a procedural 18-level radial volume with garland, 26 ornaments, 22 lights and five-point topper.
 - Christmas mode is reversible and 1.7 seconds.
 - Navigation is hash-based with emerald curtain.
 - All letter, open-when and keepsake interactions work.

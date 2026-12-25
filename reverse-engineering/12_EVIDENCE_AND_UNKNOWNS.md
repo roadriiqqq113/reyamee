@@ -15,7 +15,7 @@
 - All active section and component relationships.
 - Exact default and Christmas CSS variables.
 - Exact seasonal progress implementation and 1.7 s duration.
-- Exact procedural tree geometry and 16-level seed `4242`.
+- Exact procedural tree geometry and 18-level seed `4242`.
 - Exact hero camera, lights and DPR.
 - Exact audio names and public paths.
 - Exact GLB metadata and file statistics.
@@ -38,7 +38,7 @@
 The app was opened at 1440×900, but external DNS failed:
 
 - Google Fonts returned `ERR_NAME_NOT_RESOLVED`.
-- Drei apartment HDR returned `ERR_NAME_NOT_RESOLVED`.
+- The former Drei apartment HDR dependency was removed; the live hero no longer requires it.
 - The resulting `EnvironmentCube`/Canvas error boundary left the visible screenshot blank.
 
 Therefore the following runtime observations are **UNVERIFIED**:

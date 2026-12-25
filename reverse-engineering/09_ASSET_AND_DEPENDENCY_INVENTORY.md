@@ -18,7 +18,7 @@
 
 Google Fonts URL in `index.html` loads Amiri, Tajawal and Fraunces. In an isolated/no-network runtime these fonts fail and fallback serif/sans-serif is used.
 
-`Environment preset="apartment"` loads an external HDR from a raw.githack Drei asset URL. Source/runtime testing showed a DNS/load failure, so the environment portion and whole `HeroScene` error boundary behavior could prevent scene rendering in an offline environment.
+The former Drei apartment HDR dependency has been removed from `HeroScene.tsx`. The hero uses local tone mapping and lighting without a remote environment asset.
 
 ## Active model assets
 

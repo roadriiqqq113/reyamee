@@ -44,6 +44,7 @@ export function MusicPlayer() {
     } catch {
       // One retry after a short settle — handles slow first fetch of the mp3
       await new Promise((r) => setTimeout(r, 600));
+      if (request !== playRequestRef.current) return;
       try {
         await el.play();
         if (request !== playRequestRef.current) return;

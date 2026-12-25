@@ -125,7 +125,7 @@
 | Letter modal and Escape close | Passed |
 | 390×844 overflow | Passed: 390 px scroll width / 390 px inner width |
 | Christmas entrance/exit | Browser state checked; theme and progress changed continuously and completed toward 0/1 |
-| Rapid seasonal reversal | Browser exit after entering changed theme immediately and reversed progress toward 0 |
+| Rapid seasonal reversal | Rapid toggles reverse the intended destination and reuse the timeline from the current playhead |
 | Screenshot capture | Not produced successfully; the Playwright screenshot tool timed out while waiting for fonts |
 
 The browser emitted OpenGL `GL_CLOSE_PATH_NV ReadPixels` performance warnings during screenshots. These were driver-level warnings and did not produce application exceptions.
