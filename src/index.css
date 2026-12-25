@@ -1,0 +1,289 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --emerald: #0b3d2e;
+  --emerald-ink: #0e4a38;
+  --forest: #123b2d;
+  --ivory: #f4ede0;
+  --ivory-warm: #efe6d4;
+  --ivory-deep: #e6dac4;
+  --gold: #c9a227;
+  --gold-soft: #d9bc63;
+  --gold-deep: #9a7a1c;
+  --crimson: #a63b2e;
+  --ink: #2a2118;
+  --ink-soft: #5a4c3c;
+
+  --font-display: 'Amiri', serif;
+  --font-body: 'Tajawal', sans-serif;
+  --font-latin: 'Fraunces', serif;
+
+  --shadow-card: 0 18px 50px -22px rgba(11, 61, 46, 0.45);
+  --shadow-letter: 0 24px 60px -28px rgba(42, 33, 24, 0.5);
+}
+
+[data-theme='christmas'] {
+  --emerald: #123d2b;
+  --emerald-ink: #1d563a;
+  --forest: #0f3021;
+  --ivory: #fff6e8;
+  --ivory-warm: #f5f3ea;
+  --ivory-deep: #e9e2cf;
+  --gold: #c7a45b;
+  --gold-soft: #e5cd91;
+  --gold-deep: #9c7c3a;
+  --crimson: #b52935;
+  --ink: #241d14;
+  --ink-soft: #5c5142;
+
+  --shadow-card: 0 18px 50px -22px rgba(9, 34, 24, 0.55);
+  --shadow-letter: 0 24px 60px -28px rgba(20, 12, 6, 0.55);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--ivory-warm);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+  transition: background-color 600ms ease, color 600ms ease;
+}
+
+#root {
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+::selection {
+  background: rgba(183, 41, 53, 0.3);
+  color: var(--emerald);
+}
+
+/* ---------- Editorial primitives ---------- */
+
+.font-display {
+  font-family: var(--font-display);
+}
+.font-latin {
+  font-family: var(--font-latin);
+}
+
+.rule-gold {
+  height: 1px;
+  background: linear-gradient(to left, transparent, var(--gold) 18%, var(--gold) 82%, transparent);
+  opacity: 0.55;
+}
+
+.xmas-toggle {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 14px;
+  background: var(--emerald);
+  color: var(--ivory);
+  border: 1px solid var(--gold);
+  box-shadow: 0 8px 24px -8px rgba(11, 40, 28, 0.6);
+  transition: background 400ms ease, color 400ms ease, transform 200ms ease;
+}
+.xmas-toggle:hover {
+  transform: translateY(-2px);
+}
+.xmas-toggle:active {
+  transform: scale(0.97);
+}
+[data-theme='christmas'] .xmas-toggle {
+  background: var(--crimson);
+  border-color: var(--gold-soft);
+}
+.xmas-toggle[data-transitioning='true'] {
+  box-shadow: 0 8px 28px -8px rgba(229, 205, 145, 0.7);
+}
+.xmas-icon-enter,
+.xmas-icon-exit {
+  transform-origin: center;
+  animation: xmas-icon-turn 700ms ease-in-out;
+}
+@keyframes xmas-icon-turn {
+  0% { transform: rotate(0deg) scale(0.92); }
+  50% { transform: rotate(18deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.label-track {
+  font-family: var(--font-latin);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+.paper-card {
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(160deg, var(--ivory) 0%, var(--ivory-warm) 62%, var(--ivory-deep) 100%);
+  border: 1px solid rgba(201, 162, 39, 0.35);
+  box-shadow: var(--shadow-card);
+  transition: background 600ms ease, border-color 600ms ease;
+}
+
+.paper-grain {
+  position: relative;
+}
+.paper-grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background-image: radial-gradient(rgba(154, 122, 28, 0.09) 1px, transparent 1px);
+  background-size: 5px 5px;
+}
+
+.ink-text {
+  color: var(--ink);
+}
+.ink-soft {
+  color: var(--ink-soft);
+}
+
+.btn-outline-gold {
+  border: 1px solid rgba(201, 162, 39, 0.65);
+  color: var(--emerald);
+  background: rgba(244, 237, 224, 0.6);
+  transition: background 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+.btn-outline-gold:hover {
+  background: var(--emerald);
+  color: var(--ivory);
+  border-color: var(--emerald);
+}
+.btn-outline-gold:active {
+  transform: scale(0.98);
+}
+
+.btn-solid-emerald {
+  background: var(--emerald);
+  color: var(--ivory);
+  border: 1px solid var(--emerald);
+  transition: background 200ms ease, transform 200ms ease;
+}
+.btn-solid-emerald:hover {
+  background: var(--emerald-ink);
+}
+.btn-solid-emerald:active {
+  transform: scale(0.98);
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* ---------- Scrollbars ---------- */
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--gold-deep);
+  border-radius: 99px;
+  opacity: 0.6;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Arabic typographic rhythm ---------- */
+
+.ar-lede {
+  line-height: 1.95;
+  font-weight: 400;
+}
+.ar-body {
+  line-height: 2.05;
+  font-weight: 300;
+}
+.ar-quote {
+  font-family: var(--font-display);
+  line-height: 1.75;
+}
+
+/* ---------- Reveal-on-scroll ---------- */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 900ms cubic-bezier(0.16, 1, 0.3, 1), transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.section-screen {
+  animation: section-enter 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes section-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Envelope open animation ---------- */
+
+.env-flap {
+  transform-origin: top center;
+  transition: transform 650ms cubic-bezier(0.6, -0.28, 0.735, 0.045);
+}
+.env-open .env-flap {
+  transform: rotateX(-180deg);
+}
+
+.env-letter {
+  transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1), opacity 500ms ease;
+  opacity: 0;
+  transform: translateY(24px);
+}
+.env-open .env-letter {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+  .env-flap,
+  .env-letter {
+    transition-duration: 1ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
