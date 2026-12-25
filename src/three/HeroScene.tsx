@@ -1,18 +1,7 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows } from '@react-three/drei';
-import { SpruceTree } from './SpruceTree';
-
-/* Slow turntable spin so the dressed tree shows all around */
-function TreeTurn({ children }: { children: React.ReactNode }) {
-  const ref = useRef<THREE.Group>(null);
-  const reducedMotion = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-  useFrame(({ clock }) => {
-    if (ref.current && !reducedMotion) ref.current.rotation.y = clock.getElapsedTime() * 0.12;
-  });
-  return <group ref={ref}>{children}</group>;
-}
+import { AsciiChristmasTree } from './AsciiChristmasTree';
 
 function ResponsiveCamera() {
   const { camera, size } = useThree();
@@ -76,46 +65,20 @@ function Snow({ count = 70, intensity = 1 }: { count?: number; intensity?: numbe
 }
 
 /* Single 3D piece on the entry page: the dressed spruce, centered and slowly turning */
-export default function HeroScene({ christmas = false, seasonProgress = 0 }: { christmas?: boolean; seasonProgress?: number }) {
+export default function HeroScene({ seasonProgress = 0 }: { christmas?: boolean; seasonProgress?: number }) {
   return (
-    <Canvas
-      shadows
-      dpr={[1, 1.6]}
-      camera={{ position: [0, 1.2, 5.8], fov: 42 }}
-      gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
-      fallback={<div className="h-full w-full flex items-center justify-center text-gold-soft/70 font-display">🌲</div>}
-      onCreated={({ camera, gl }) => {
-        camera.lookAt(0, 0.38, 0);
-        gl.outputColorSpace = THREE.SRGBColorSpace;
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.05;
-      }}
-      style={{ background: 'transparent', touchAction: 'pan-y' }}
-    >
-      <ResponsiveCamera />
-      <ambientLight intensity={0.62 - seasonProgress * 0.07} color={christmas ? '#fff1d9' : '#fff2dd'} />
-      <directionalLight
-        position={[2.6, 4.2, 2.6]}
-        intensity={1.18 + seasonProgress * 0.12}
-        color="#ffe3b8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-2.5}
-        shadow-camera-right={2.5}
-        shadow-camera-top={3}
-        shadow-camera-bottom={-1}
-      />
-      <pointLight position={[-2.4, 1.7, 1.9]} intensity={0.34 + seasonProgress * 0.12} color="#d9bc63" distance={6} />
-      <pointLight position={[2.1, 0.9, 2.2]} intensity={0.18 + seasonProgress * 0.18} color="#ffdca7" distance={5} />
-
-      <group position={[0, -0.98, 0]}>
-        <TreeTurn>
-          <SpruceTree height={2.69} seasonProgress={seasonProgress} />
-        </TreeTurn>
-        <ContactShadows position={[0, 0.004, 0]} opacity={0.32} scale={4.6} blur={2.2} far={1.5} color="#1a1208" />
-      </group>
-
-      <Snow count={95} intensity={0.35 + seasonProgress * 0.65} />
-    </Canvas>
+    <div className="relative h-full w-full">
+      <Canvas
+        dpr={[1, 1.6]}
+        camera={{ position: [0, 1.2, 5.8], fov: 42 }}
+        gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+        onCreated={({ camera }) => camera.lookAt(0, 0.38, 0)}
+        style={{ position: 'absolute', inset: 0, background: 'transparent', touchAction: 'pan-y', pointerEvents: 'none' }}
+      >
+        <ResponsiveCamera />
+        <Snow count={95} intensity={0.35 + seasonProgress * 0.65} />
+      </Canvas>
+      <AsciiChristmasTree seasonProgress={seasonProgress} />
+    </div>
   );
 }

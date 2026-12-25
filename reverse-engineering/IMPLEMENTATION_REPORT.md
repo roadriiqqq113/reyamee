@@ -136,7 +136,7 @@ Reduced-motion checks used a page-level `matchMedia` override because this brows
 
 - Amiri, Tajawal and Fraunces WOFF2 subsets are self-hosted with their SIL Open Font Licenses. Chromium reported all three fonts available and the rendered Arabic heading/body and Latin label used the expected families. No active source markup or style requests italic text, so the old Google Fonts italic variants are not used and no local italic files were needed.
 - Audio playback state and local track loading were verified in Chromium, but sound was not audibly evaluated.
-- The tree silhouette, branches/foliage, ornaments, topper, lighting and shadows were not visually verified as rendered: the tree is absent from all six screenshots. At 768×1024 the page had a 768×655 canvas and a non-lost WebGL 2 context, but no tree was visible. No browser JavaScript errors accompanied the blank hero region; the rendering cause remains unresolved.
+- The original tree-visibility finding was from before the ASCII renderer was added; see the updated implementation and browser findings in section J.
 - Reduced-motion behavior is incomplete: route timing and motion-loop guards respond to the simulated preference, but the seasonal GSAP transition remains animated.
 - Vite still emits large main/HeroScene chunk advisories. This is a bundle-size advisory, not a build failure.
 
@@ -185,4 +185,35 @@ Documentation:
 | Reduced motion | With a page-level `matchMedia('(prefers-reduced-motion: reduce)')` override, route navigation completed quickly and the tree animation hooks use reduced-motion guards. Seasonal theme progress continued animating (0.026 after 320 ms); native OS-level media emulation and visual motion assessment were unavailable. |
 | Quality checks | `npm run typecheck`, `npm run lint`, and `npm run build` all passed on this verification run. Vite emitted its existing large-chunk advisory. |
 
-The focused pass did not change application code or rewrite application copy. The missing tree in screenshots and reduced-motion seasonal transition remain unresolved findings; do not treat the 3D visual check as passed.
+The focused pass did not change application code or rewrite application copy. Its screenshots predate the ASCII renderer; section J records the updated tree verification. The reduced-motion seasonal transition remains an application-level finding outside this tree-only change.
+
+## J. ASCII point-cloud Christmas tree replacement
+
+### Implementation
+
+- Replaced only the tree drawing in `src/three/HeroScene.tsx`; the existing React Three Fiber canvas remains responsible for its snowfall, and the ASCII canvas occupies the same fixed hero bounds (`top: 14vh; height: 64vh`).
+- Added `src/three/asciiTreeGeometry.ts`: seeded procedural geometry stored in typed arrays, with 23 radial branch levels, 18,000 inner foliage samples, a trunk, a 3.6-turn gold garland, 30 spherical baubles, 148 fairy lights, and a five-point star. The generated scene contains 84,693 points.
+- Added `src/three/asciiTreeRenderer.ts`: measured monospace cells, pre-rendered glyph/color/shade atlas, perspective projection, shared vertical rotation, surface-normal lighting, nearest-point-per-cell depth testing, seasonal decorative opacity, twinkle, glow pass, adaptive point sampling and renderer diagnostics.
+- Added `src/three/AsciiChristmasTree.tsx`: one Canvas 2D lifecycle, `ResizeObserver`, viewport/document visibility pausing, one animation loop, reduced-motion static rendering, and cleanup. It consumes the existing `seasonProgress`; no new seasonal state or toggle was introduced.
+- Rotation is one turn every 20 seconds. The point cloud remains deterministic across renders/resizes. The renderer starts at a two-point sampling stride below 900 CSS pixels and adjusts quality from observed frame rate; generated geometry remains unchanged.
+
+### Browser verification
+
+| Check | Result |
+|---|---|
+| Rendered tree | Visible in both default and Christmas themes at all three requested viewports. A dense green glyph silhouette persists in the default theme; progress `1` reveals the garland, baubles, bulbs and star point-cloud data. |
+| Viewports | Captured and inspected current output at 1440×900, 768×1024 and 390×844, in both themes. Screenshots: `/tmp/reyamee-ascii-default-1440x900-latest.png`, `/tmp/reyamee-ascii-christmas-1440x900-latest.png`, `/tmp/reyamee-ascii-default-768x1024-latest.png`, `/tmp/reyamee-ascii-christmas-768x1024-latest.png`, `/tmp/reyamee-ascii-default-390x844-latest.png`, and `/tmp/reyamee-ascii-christmas-390x844-latest.png`. |
+| Rotation | Continuous rotation was observed through multiple quadrants; captured diagnostic samples included approximately 7°, 85°, 163°, 212°, 238°, 255°, 262° and 319°. |
+| Seasonal state | Existing toggle completed entry at Christmas/progress `1` and exit at default/progress `0`; the same canvas updates decorations from the shared progress value. |
+| Reduced motion | With a page-level `matchMedia` override, navigating away and back remounted one tree canvas at 0°; its angle remained 0° after 1.6 seconds. |
+| Route cleanup | On the normal-motion page, navigating away changed the ASCII canvas count from one to zero; returning to the dedication page mounted exactly one canvas again. |
+| Responsive overflow | `scrollWidth` matched viewport width at 390×844 and 768×1024. |
+| Performance sample | In a 1.6-second browser `requestAnimationFrame` probe with 42,347 points sampled: 1440×900 measured 22 FPS (4.8 ms renderer average), 768×1024 measured 36 FPS (5.6 ms), and 390×844 measured 61 FPS (4.1 ms). These are local browser-tool measurements, not device-lab benchmarks. |
+| Console | No browser JavaScript errors were reported during the tree checks. |
+| Quality checks | `npm run typecheck`, `npm run lint`, `npm run build` and `git diff --check` passed. Vite retained its existing large-chunk advisory. |
+
+### Remaining visual constraints
+
+- The existing foreground hero heading and descriptive copy sit directly over the tree's crown, so the star is not consistently distinguishable at all angles. The bottom branches also sit behind the contents label/cards; semi-transparent card surfaces can reveal faint glyphs beneath them.
+- The glyph field reads as a tapered, layered tree and visibly changes with rotation, but small ornaments, the spiral garland and the trunk are less individually legible than the detailed specification requests at the existing hero size. Moving the tree or changing page content/layering would violate the tree-only integration constraint.
+- Desktop frame rate varied during browser-tool sessions; the representative short probe measured 22 FPS, below the 30-FPS target. Tablet and mobile samples exceeded 30 FPS. Adaptive sampling is active, but a sustained desktop device-lab benchmark remains outstanding.
