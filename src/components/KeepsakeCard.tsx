@@ -65,10 +65,20 @@ export function KeepsakeCard({ item }: { item: Keepsake }) {
       setExportError(false);
       const canvas = await renderCanvas();
       if (!canvas) return;
-      const imgW = 105;
-      const imgH = (canvas.height / canvas.width) * imgW;
-      const pdf = new jsPDF({ orientation: imgH > imgW ? 'portrait' : 'landscape', unit: 'mm', format: 'a5' });
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - imgW) / 2, (148 - imgH) / 2, imgW, imgH, undefined, 'FAST');
+      const orientation = canvas.width >= canvas.height ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a5' });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 12;
+      const fitScale = Math.min(
+        (pageWidth - margin * 2) / canvas.width,
+        (pageHeight - margin * 2) / canvas.height,
+      );
+      const imageWidth = canvas.width * fitScale;
+      const imageHeight = canvas.height * fitScale;
+      const x = (pageWidth - imageWidth) / 2;
+      const y = (pageHeight - imageHeight) / 2;
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x, y, imageWidth, imageHeight, undefined, 'FAST');
       pdf.save(`reyam-keepsake-${item.id}.pdf`);
     } catch {
       setExportError(true);

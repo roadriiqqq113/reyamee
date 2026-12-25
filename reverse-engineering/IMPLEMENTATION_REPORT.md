@@ -132,10 +132,10 @@ The browser emitted OpenGL `GL_CLOSE_PATH_NV ReadPixels` performance warnings du
 
 ## G. Remaining issues
 
-- The original Amiri, Tajawal and Fraunces files could not be self-hosted because external DNS and font downloads were unavailable. The application now uses local fallbacks and no longer depends on Google Fonts.
-- PNG/PDF export was implemented more robustly but was not completed through an automated download in this environment.
+- Amiri, Tajawal and Fraunces WOFF2 subsets are now self-hosted with their SIL Open Font Licenses; the app no longer depends on Google Fonts at runtime.
+- Earlier pre-merge browser smoke testing downloaded a keepsake PNG and PDF. The focused correction pass separately verified the revised A5 geometry for portrait and landscape, but did not re-run those browser downloads.
 - Audio playback was not audibly verified in headless browser testing.
-- Successful screenshot files could not be captured due the screenshot tool timeout.
+- Successful screenshot files could not be captured due the screenshot tool timeout; visual review remains incomplete.
 - Vite still emits large main/HeroScene chunk advisories. This is a bundle-size advisory, not a build failure.
 
 ## H. Changed files
@@ -161,3 +161,21 @@ Application files:
 Documentation:
 
 - `reverse-engineering/IMPLEMENTATION_REPORT.md`
+
+## I. Focused pre-merge correction pass
+
+- Corrected procedural branch and twig instances to scale cylinders as `(radius, segmentLength, radius)`, matching `CylinderGeometry`'s local Y axis. Seeded tree data and its design are unchanged.
+- Corrected A5 keepsake PDFs to choose page orientation from the captured card aspect ratio, read the selected page dimensions from jsPDF, and proportionally fit the image inside a 12 mm margin before centering it.
+- Added self-hosted Amiri, Tajawal, and Fraunces WOFF2 subsets under `public/fonts/`, including Arabic and Latin glyph files and their SIL Open Font License texts. No runtime font CDN is used. The assets were fetched from Fontsource's Google Fonts file mirror; font faces loaded successfully in the local browser (`document.fonts.check()` returned true for all three families, and font requests returned HTTP 200).
+
+### Follow-up verification and limitations
+
+| Check | Result |
+|---|---|
+| Tree geometry source | Verified that both branches and twigs share the corrected Y-axis length scale. |
+| Self-hosted typography | Amiri Arabic, Tajawal Arabic, and Fraunces Latin font faces loaded in Chromium; remote font requests are absent. |
+| PDF fitting | Generated real jsPDF A5 documents with valid image data for both orientations; verified page dimensions, centering, and that each image remains inside a 12 mm safe margin. Browser-generated keepsake downloads were not inspected in this pass. |
+| Screenshot capture | A 1440×900 capture was attempted, but the browser screenshot tool timed out while waiting for fonts. No screenshot was captured; the tree's visual silhouette, ornaments, lighting, shadows, framing, and responsive appearance were therefore not visually confirmed. 768×1024 and 390×844 screenshots were not captured. |
+| Functional retest | The full eight-route, in-transition Back/Forward, rapid multi-letter, music-control, actual download, and reduced-motion checklist was not rerun in this pass. Do not treat those behaviors as newly verified. |
+
+The focused pass did not rewrite application copy or change the intended visual design.

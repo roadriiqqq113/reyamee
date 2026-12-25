@@ -146,7 +146,7 @@ function InstanceSegments({ items }: { items: Segment[] }) {
       const length = direction.length();
       direction.normalize();
       quaternion.setFromUnitVectors(up, direction);
-      matrix.compose(item.start.clone().add(item.end).multiplyScalar(0.5), quaternion, new THREE.Vector3(item.radius, item.radius, length));
+      matrix.compose(item.start.clone().add(item.end).multiplyScalar(0.5), quaternion, new THREE.Vector3(item.radius, length, item.radius));
       ref.current!.setMatrixAt(index, matrix);
       ref.current!.setColorAt(index, new THREE.Color(item.color));
     });
