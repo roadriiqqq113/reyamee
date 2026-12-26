@@ -1,7 +1,8 @@
-import { useChristmas } from '../lib/christmas';
+import { useChristmas } from '../lib/useChristmas';
 
 export function ChristmasToggle() {
-  const { christmas, seasonState, toggle } = useChristmas();
+  const { seasonProgress, seasonState, toggle } = useChristmas();
+  const christmas = seasonProgress >= 0.5;
 
   return (
     <button

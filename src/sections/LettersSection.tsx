@@ -1,21 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LETTERS, type SectionId } from '../content';
 import { SectionHeader } from '../components/SectionHeader';
 import { LetterModal } from '../components/LetterUI';
 import { useRevealOnScroll } from '../lib/anim';
-import { useChristmas } from '../lib/christmas';
+import { useChristmas } from '../lib/useChristmas';
 
 export function LettersSection({ onNavigate }: { onNavigate: (id: SectionId) => void }) {
   const root = useRevealOnScroll();
-  const { christmas } = useChristmas();
+  const { seasonProgress } = useChristmas();
+  const christmas = seasonProgress > 0.01;
   const [openId, setOpenId] = useState<string | null>(null);
   const [peekId, setPeekId] = useState<string | null>(null);
+  const openTimeoutRef = useRef<number | null>(null);
   const letter = LETTERS.find((l) => l.id === openId) ?? null;
 
   const openLetter = (id: string) => {
+    if (openTimeoutRef.current !== null) window.clearTimeout(openTimeoutRef.current);
     setPeekId(id);
-    window.setTimeout(() => setOpenId(id), 620);
+    openTimeoutRef.current = window.setTimeout(() => {
+      setOpenId(id);
+      openTimeoutRef.current = null;
+    }, 620);
   };
+
+  useEffect(() => () => {
+    if (openTimeoutRef.current !== null) window.clearTimeout(openTimeoutRef.current);
+  }, []);
 
   return (
     <div ref={root} className="min-h-dvh bg-ivory-warm">

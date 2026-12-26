@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['Amiri', 'serif'],
-        body: ['Tajawal', 'sans-serif'],
-        latin: ['Fraunces', 'serif'],
+        display: ['Amiri', 'Noto Naskh Arabic', 'Times New Roman', 'serif'],
+        body: ['Tajawal', 'Noto Sans Arabic', 'Tahoma', 'sans-serif'],
+        latin: ['Fraunces', 'Georgia', 'serif'],
       },
       colors: {
         emerald: {

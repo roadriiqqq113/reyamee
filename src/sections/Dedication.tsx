@@ -135,7 +135,7 @@ function Snow2D({ count = 26, intensity = 1 }: { count?: number; intensity?: num
 
 /* ---------- Tile ornament (christmas mode) ---------- */
 
-function TileOrnament({ kind, color, accent }: { kind: string; color: string; accent: string }) {
+function TileOrnament({ kind, color, accent, progress = 1 }: { kind: string; color: string; accent: string; progress?: number }) {
   const swing = <style>{`@keyframes tile-sway { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }`}</style>;
   const body = (() => {
     switch (kind) {
@@ -177,7 +177,7 @@ function TileOrnament({ kind, color, accent }: { kind: string; color: string; ac
       {swing}
       <span
         className="absolute -top-1 right-5 flex flex-col items-center pointer-events-none"
-        style={{ animation: 'tile-sway 3.4s ease-in-out infinite' }}
+        style={{ animation: 'tile-sway 3.4s ease-in-out infinite', opacity: progress, transition: 'opacity 120ms linear' }}
         aria-hidden
       >
         <span className="block w-px h-2.5 bg-gold-deep/70" />
@@ -215,9 +215,7 @@ export function Dedication({ onNavigate, christmas = false, seasonProgress = 0 }
       <div
         className="fixed inset-0 z-0 transition-colors duration-700"
         style={{
-          background: christmas
-            ? 'linear-gradient(180deg, #0d2620 0%, #123a2c 34%, #1d4a37 62%, #2a5a43 100%)'
-            : 'linear-gradient(180deg, #0e4434 0%, #17523f 40%, #26684d 72%, #35785a 100%)',
+          background: `linear-gradient(180deg, ${mixHex('#0e4434','#0d2620',seasonProgress)} 0%, ${mixHex('#17523f','#123a2c',seasonProgress)} 34%, ${mixHex('#26684d','#1d4a37',seasonProgress)} 62%, ${mixHex('#35785a','#2a5a43',seasonProgress)} 100%)`,
         }}
         aria-hidden
       >
@@ -236,8 +234,7 @@ export function Dedication({ onNavigate, christmas = false, seasonProgress = 0 }
         <Snow2D count={30} intensity={0.35 + seasonProgress * 0.65} />
 
         {/* hanging strings along the top */}
-        {christmas && (
-          <div className="absolute inset-x-0 top-0 h-40">
+        <div className="absolute inset-x-0 top-0 h-40">
             {[
               { left: '8%', delay: '0s', drop: 34 },
               { left: '22%', delay: '0.9s', drop: 58 },
@@ -259,8 +256,7 @@ export function Dedication({ onNavigate, christmas = false, seasonProgress = 0 }
                 </HangingString>
               );
             })}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* ---------- The single 3D piece: the spruce, between hills and sky ---------- */}
@@ -309,7 +305,7 @@ export function Dedication({ onNavigate, christmas = false, seasonProgress = 0 }
                     onClick={() => onNavigate(s.id)}
                     className="group relative text-right px-4 py-3.5 sm:py-4 rounded-xl paper-card transition-all duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-card)] focus-visible:-translate-y-1"
                   >
-                    {christmas && <TileOrnament kind={o.kind} color={o.color} accent={o.accent} />}
+                    <TileOrnament kind={o.kind} color={o.color} accent={o.accent} progress={seasonProgress} />
                     <span className="font-latin text-[10px] text-gold-deep tracking-widest block">{s.num}</span>
                     <span className="font-display text-ink group-hover:text-emerald-deep text-base sm:text-lg leading-snug block mt-1">{s.ar}</span>
                     <span className="font-latin text-[9px] sm:text-[10px] text-ink-soft tracking-[0.18em] uppercase block mt-0.5 opacity-80">{s.en}</span>
