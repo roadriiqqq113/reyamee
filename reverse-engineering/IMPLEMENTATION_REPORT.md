@@ -261,4 +261,56 @@ Test environment: HeadlessChrome 159.0.0.0 on Linux, browser-reported `hardwareC
 |---|---|
 | Six live browser screenshots | Saved to the repository evidence directory in both themes at all three requested viewports |
 | Tree rotation and decorations | Verified in the Christmas captures at multiple orientations; the entire tree remains within the existing canvas |
-| Sustained performance | All three 30-second rotation runs averaged above 30 FPS; desktop's lowest one-second bucket was 31 FPS |
+| Sustained performance | 30-second averages: desktop 32.53 FPS, tablet 37.78 FPS, mobile 57.40 FPS; lowest rolling one-second rates: 17.29, 18.95, and 36.61 FPS, respectively |
+| `npm run typecheck` | Passed |
+| `npm run lint` | Passed |
+| `npm run build` | Passed; Vite emitted its existing large-chunk advisory |
+| `git diff --check` | Passed |
+| Browser console | 0 errors; 4 warnings |
+
+## L. Clean-room recreation of the reference Christmas tree
+
+This section supersedes the tree implementation, visual findings, and performance figures in sections J and K. The application layout, hero copy, typography, navigation, route transitions, seasonal toggle, snowfall, and non-tree sections remain unchanged.
+
+### Reference study and implementation
+
+- Inspected `gustavocampelo/christmas-tree`, its README and `src/engine/` renderer/geometry/animation modules, the React component, and the bundled `docs/demo.gif`. The repository contains no license file. Its live GitHub Pages URL was unavailable in this environment, so the bundled animation was used to inspect the reference appearance and rotation.
+- Recreated the geometry and renderer independently; no reference source files were copied. `src/three/asciiTreeGeometry.ts` generates 24 irregular, drooping branch tiers, trunk, 32 spherical baubles, a 2,600-sample spiral garland, 170 twinkling lights, a rotating five-point star, four gifts, and ground detail.
+- `src/three/asciiTreeRenderer.ts` renders the point cloud through a multilevel glyph/color/shade atlas into the existing Canvas 2D hero layer. It uses perspective projection, per-character depth testing, shared 3D rotation, seasonal visibility, lighting, and a rolling frame-interval window for adaptive sampling with hysteresis.
+- Desktop, tablet and mobile framing are tuned inside the current canvas bounds to leave the Arabic content and contents label readable while retaining the complete tree and base. Desktop and tablet sampling may rise to stride 8 under sustained load; mobile is kept at stride 2.
+
+### Persistent visual evidence
+
+Final live-browser screenshots are committed under `reverse-engineering/evidence/ascii-tree/`:
+
+| Viewport | Default | Christmas |
+|---|---|---|
+| Desktop, 1440×900 | `desktop-default-1440x900.png` | `desktop-christmas-1440x900.png` |
+| Tablet, 768×1024 | `tablet-default-768x1024.png` | `tablet-christmas-768x1024.png` |
+| Mobile, 390×844 | `mobile-default-390x844.png` | `mobile-christmas-390x844.png` |
+
+`reference-style-prototype-1440x900.png` records the isolated prototype before integration. Final captures were inspected at varying `data-treeRotation` values; they show the star, dense branches, colored decorations, grounded base/gifts, and the tree remaining within the existing hero canvas.
+
+### Sustained rotation benchmarks
+
+Each viewport was measured with the seasonal decorations enabled after a 3-second warm-up. The measured interval is 30 seconds of browser `requestAnimationFrame` timestamps during continuous rotation. FPS uses the observed frame intervals; the minimum is the lowest rolling one-second rate. Renderer time and active sampling diagnostics are read from the tree canvas.
+
+| Viewport | Duration | Average FPS | Minimum rolling 1-second FPS | Frame-time distribution | Active stride / sampled points | Renderer average frame time |
+|---|---:|---:|---:|---|---:|---:|
+| Desktop, 1440×900 | 30.03 s | 32.53 | 17.29 | 33.3 / 50.0 / 50.0 / 66.7 / 100.0 ms | 8 / 68,982 of 347,981 | 6.07 ms |
+| Tablet, 768×1024 | 30.02 s | 37.78 | 18.95 | 16.8 / 33.4 / 50.0 / 66.7 / 100.0 ms | 3 / 135,411 of 347,981 | 6.94 ms |
+| Mobile, 390×844 | 30.02 s | 57.40 | 36.61 | 16.7 / 16.7 / 16.8 / 33.4 / 66.7 ms | 2 / 188,553 of 347,981 | 7.22 ms |
+
+Environment: HeadlessChrome 159.0.0.0 on Linux, browser-tool session, browser-reported `hardwareConcurrency=1`, `deviceMemory=2 GB`, and `devicePixelRatio=1`. These are browser-tool measurements, not a physical device-lab result. The desktop average exceeded 30 FPS, but its lowest one-second bucket was 17.29 FPS; intermittent frame stalls remain measurable.
+
+Adaptive sampling moved desktop from its stride-4 startup to stride 8, tablet from stride 2 to stride 3, and left mobile at stride 2. The desktop/tablet/mobile sampled counts and renderer averages above are the final diagnostics at the end of each run.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run lint` | Passed |
+| `npm run build` | Passed; Vite emitted its existing large-chunk advisory |
+| `git diff --check` | Passed |
+| Browser console | 0 errors; 4 warnings during rendering |

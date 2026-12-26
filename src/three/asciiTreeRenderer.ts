@@ -1,125 +1,101 @@
 import {
   createChristmasTreePointCloud,
-  TREE_HEIGHT,
   TREE_KIND,
   TREE_MATERIAL,
   type PointCloud,
 } from './asciiTreeGeometry';
 
-const GLYPHS = '.:-~=+*xv%&#@W★';
-const FOLIAGE_GLYPH_COUNT = GLYPHS.length - 1;
-const SHADE_LEVELS = 8;
-const TAU = Math.PI * 2;
-const HORIZONTAL_SCALE = 1.3;
-const CAMERA_DISTANCE = 4.8;
-const CAMERA_PITCH = 0.11;
-const TARGET_Y = 1.36;
-const FRAME_SAMPLE_CAPACITY = 120;
-const FRAME_SAMPLE_WINDOW_MS = 2200;
-const QUALITY_SAMPLE_INTERVAL_MS = 1800;
-
-const PALETTE: readonly [number, number, number][] = [
-  [22, 75, 42],
-  [28, 106, 53],
-  [40, 143, 68],
-  [105, 202, 126],
-  [129, 87, 47],
-  [230, 186, 78],
-  [220, 58, 67],
-  [255, 205, 85],
-  [216, 230, 224],
-  [255, 230, 164],
-  [255, 83, 91],
-  [116, 187, 255],
-  [128, 244, 173],
+const CHARACTER_RAMP = ' .,:;irsXA253hMHGS#9B&@*+-|/\\★';
+const STAR_GLYPH = CHARACTER_RAMP.length - 1;
+const SHADE_STEPS = 32;
+const CAMERA_RANGE = 5.8;
+const CAMERA_TARGET_HEIGHT = 1.36;
+const CAMERA_ELEVATION = 0.12;
+const HORIZONTAL_RANGE = 2.75;
+const VERTICAL_RANGE = 3.26;
+const HORIZONTAL_SCALE = 1.18;
+const HISTORY_LENGTH = 120;
+const ROLLING_WINDOW_MS = 2200;
+const PALETTE: readonly (readonly [number, number, number])[] = [
+  [55, 162, 102],
+  [102, 200, 146],
+  [131, 170, 151],
+  [123, 77, 44],
+  [235, 43, 55],
+  [225, 169, 66],
+  [234, 239, 222],
+  [134, 178, 210],
+  [66, 101, 193],
+  [255, 218, 130],
+  [110, 128, 142],
+  [202, 47, 64],
+  [255, 211, 108],
 ];
 
-interface GlyphAtlas {
-  image: HTMLCanvasElement;
-  tileWidth: number;
-  tileHeight: number;
-  glows: HTMLCanvasElement[];
-}
-
-interface ScreenBuffers {
-  columns: number;
-  rows: number;
-  offsetX: number;
-  offsetY: number;
+interface Atlas {
+  canvas: HTMLCanvasElement;
   cellWidth: number;
   cellHeight: number;
+}
+
+interface FrameGrid {
+  columns: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+  focal: number;
   centerY: number;
-  focalLength: number;
-  depths: Float32Array;
-  glyphs: Uint8Array;
-  materials: Uint8Array;
-  shades: Uint8Array;
-  opacities: Uint8Array;
+  depth: Float32Array;
+  glyph: Uint8Array;
+  color: Uint8Array;
+  shade: Uint8Array;
+  alpha: Uint8Array;
+  kind: Uint8Array;
+  occupied: Uint32Array;
+  occupiedCount: number;
 }
 
-let sharedPointCloud: PointCloud | null = null;
+let pointCloud: PointCloud | undefined;
 
-function clamp(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, value));
+function clamp(value: number, low = 0, high = 1) {
+  return Math.max(low, Math.min(high, value));
 }
 
-function createGlyphAtlas(cellWidth: number, cellHeight: number, dpr: number): GlyphAtlas {
+function makeAtlas(cellWidth: number, cellHeight: number, dpr: number): Atlas {
   const tileWidth = Math.max(1, Math.ceil(cellWidth * dpr));
   const tileHeight = Math.max(1, Math.ceil(cellHeight * dpr));
-  const image = document.createElement('canvas');
-  image.width = tileWidth * GLYPHS.length;
-  image.height = tileHeight * PALETTE.length * SHADE_LEVELS;
-  const atlasContext = image.getContext('2d');
-  if (!atlasContext) throw new Error('Unable to initialize the Christmas tree glyph atlas.');
+  const canvas = document.createElement('canvas');
+  canvas.width = tileWidth * CHARACTER_RAMP.length;
+  canvas.height = tileHeight * PALETTE.length * SHADE_STEPS;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Unable to initialize the tree character atlas.');
 
-  const fontSize = Math.max(8, Math.floor(cellHeight * dpr * 0.82));
-  atlasContext.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`;
-  atlasContext.textAlign = 'center';
-  atlasContext.textBaseline = 'middle';
-
-  for (let material = 0; material < PALETTE.length; material++) {
-    const [red, green, blue] = PALETTE[material];
-    for (let shade = 0; shade < SHADE_LEVELS; shade++) {
-      const factor = 0.47 + (shade / (SHADE_LEVELS - 1)) * 0.82;
-      atlasContext.fillStyle = `rgb(${Math.round(red * factor)}, ${Math.round(green * factor)}, ${Math.round(blue * factor)})`;
-      const row = (material * SHADE_LEVELS + shade) * tileHeight;
-      for (let glyph = 0; glyph < GLYPHS.length; glyph++) {
-        atlasContext.fillText(
-          GLYPHS[glyph],
-          glyph * tileWidth + tileWidth / 2,
-          row + tileHeight / 2,
-          tileWidth,
-        );
+  context.font = `700 ${Math.max(7, Math.round(tileHeight * 0.9))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  for (let color = 0; color < PALETTE.length; color++) {
+    const [red, green, blue] = PALETTE[color];
+    for (let shade = 0; shade < SHADE_STEPS; shade++) {
+      const brightness = (shade / (SHADE_STEPS - 1)) * 1.5;
+      context.fillStyle = `rgb(${Math.min(255, Math.round(red * brightness))} ${Math.min(255, Math.round(green * brightness))} ${Math.min(255, Math.round(blue * brightness))})`;
+      const y = (color * SHADE_STEPS + shade) * tileHeight + tileHeight / 2;
+      for (let glyph = 1; glyph < CHARACTER_RAMP.length; glyph++) {
+        context.fillText(CHARACTER_RAMP[glyph], glyph * tileWidth + tileWidth / 2, y);
       }
     }
   }
-
-  const glows = PALETTE.map(([red, green, blue]) => {
-    const sprite = document.createElement('canvas');
-    sprite.width = 64;
-    sprite.height = 64;
-    const glowContext = sprite.getContext('2d');
-    if (!glowContext) throw new Error('Unable to initialize the Christmas tree glow atlas.');
-    const gradient = glowContext.createRadialGradient(32, 32, 1, 32, 32, 32);
-    gradient.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 0.46)`);
-    gradient.addColorStop(0.24, `rgba(${red}, ${green}, ${blue}, 0.19)`);
-    gradient.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
-    glowContext.fillStyle = gradient;
-    glowContext.fillRect(0, 0, 64, 64);
-    return sprite;
-  });
-
-  return { image, tileWidth, tileHeight, glows };
+  return { canvas, cellWidth: tileWidth, cellHeight: tileHeight };
 }
 
-function measureCell(fontSize: number) {
+function measureCharacters(fontSize: number) {
   const probe = document.createElement('canvas');
   const context = probe.getContext('2d');
-  if (!context) throw new Error('Unable to measure the Christmas tree monospace font.');
-  context.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`;
+  if (!context) throw new Error('Unable to measure the tree character grid.');
+  context.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  const metrics = context.measureText('M');
   return {
-    width: Math.ceil(context.measureText('M').width),
-    height: Math.ceil(fontSize * 1.34),
+    width: Math.max(2, metrics.width),
+    height: Math.max(fontSize * 0.92, metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent + 0.3),
   };
 }
 
@@ -127,331 +103,308 @@ export class AsciiTreeRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
   private readonly cloud: PointCloud;
-  private atlas: GlyphAtlas | null = null;
-  private buffers: ScreenBuffers | null = null;
+  private atlas: Atlas | null = null;
+  private grid: FrameGrid | null = null;
+  private renderIndices = new Uint32Array(0);
+  private renderCount = 0;
   private width = 0;
   private height = 0;
-  private dpr = 1;
-  private stride = 1;
-  private readonly frameIntervals = new Float32Array(FRAME_SAMPLE_CAPACITY);
-  private readonly frameTimestamps = new Float64Array(FRAME_SAMPLE_CAPACITY);
-  private frameSampleCount = 0;
-  private frameSampleCursor = 0;
-  private lastFrameTimestamp = 0;
-  private lastStatsTime = 0;
-  private lastQualitySampleTime = 0;
-  private lastFrameMs = 0;
-  private averageFrameMs = 0;
-  private slowWindows = 0;
-  private fastWindows = 0;
+  private pixelRatio = 1;
+  private stride = 2;
+  private readonly frameTimes = new Float32Array(HISTORY_LENGTH);
+  private readonly frameAt = new Float64Array(HISTORY_LENGTH);
+  private historyCount = 0;
+  private historyCursor = 0;
+  private previousFrame = 0;
+  private lastReport = 0;
+  private lastQualityCheck = 0;
+  private slowChecks = 0;
+  private fastChecks = 0;
+  private averageRenderTime = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const context = canvas.getContext('2d', { alpha: true, desynchronized: true });
-    if (!context) throw new Error('Unable to initialize the Christmas tree canvas.');
+    if (!context) throw new Error('Unable to initialize the transparent tree canvas.');
     this.context = context;
-    this.cloud = sharedPointCloud ?? (sharedPointCloud = createChristmasTreePointCloud());
+    this.cloud = pointCloud ?? (pointCloud = createChristmasTreePointCloud());
   }
 
   resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    this.width = rect.width;
-    this.height = rect.height;
-    this.dpr = Math.min(window.devicePixelRatio || 1, rect.width < 500 ? 1.35 : 1.6);
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
-    this.context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const bounds = this.canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    this.width = bounds.width;
+    this.height = bounds.height;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, bounds.width < 500 ? 1.35 : 1.6);
+    this.canvas.width = Math.round(this.width * this.pixelRatio);
+    this.canvas.height = Math.round(this.height * this.pixelRatio);
+    this.context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+    this.context.imageSmoothingEnabled = false;
 
-    const fontSize = rect.width < 460 ? 10 : rect.width < 900 ? 11 : 12;
-    const cell = measureCell(fontSize);
-    const columns = Math.max(1, Math.floor(this.width / cell.width));
-    const rows = Math.max(1, Math.floor(this.height / cell.height));
-    const gridWidth = columns * cell.width;
-    const gridHeight = rows * cell.height;
-    const wideLayout = this.width >= 900;
-    const scaleRatio = this.width >= 900 ? 0.34 : this.width < 500 ? 0.3 : 0.34;
-    const widthRatio = this.width >= 900 ? 0.5 : 0.6;
-    const worldScale = Math.min(
-      this.height * scaleRatio / TREE_HEIGHT,
-      this.width * widthRatio / 2.2,
-    );
-
-    this.buffers = {
+    const fontSize = bounds.width < 500 ? 6 : bounds.width < 900 ? 5.6 : 6;
+    const cell = measureCharacters(fontSize);
+    const columns = Math.ceil(this.width / cell.width);
+    const rows = Math.ceil(this.height / cell.height);
+    const narrowTablet = bounds.width >= 500 && bounds.width < 900;
+    const zoom = narrowTablet || bounds.width >= 900 ? 0.36 : 0.41;
+    const focal = Math.min(this.width / HORIZONTAL_RANGE, this.height / VERTICAL_RANGE) * CAMERA_RANGE * zoom;
+    const centerY = this.height * (bounds.width >= 900 ? 0.62 : narrowTablet ? 0.47 : 0.48);
+    this.grid = {
       columns,
       rows,
-      offsetX: (this.width - gridWidth) / 2,
-      offsetY: (this.height - gridHeight) / 2,
       cellWidth: cell.width,
       cellHeight: cell.height,
-      centerY: this.height * (wideLayout ? 0.72 : this.width < 500 ? 0.5 : 0.53),
-      focalLength: worldScale * CAMERA_DISTANCE,
-      depths: new Float32Array(columns * rows),
-      glyphs: new Uint8Array(columns * rows),
-      materials: new Uint8Array(columns * rows),
-      shades: new Uint8Array(columns * rows),
-      opacities: new Uint8Array(columns * rows),
+      focal,
+      centerY,
+      depth: new Float32Array(columns * rows),
+      glyph: new Uint8Array(columns * rows),
+      color: new Uint8Array(columns * rows),
+      shade: new Uint8Array(columns * rows),
+      alpha: new Uint8Array(columns * rows),
+      kind: new Uint8Array(columns * rows),
+      occupied: new Uint32Array(columns * rows),
+      occupiedCount: 0,
     };
-    this.atlas = createGlyphAtlas(cell.width, cell.height, this.dpr);
-    this.stride = this.width < 900 ? 2 : 1;
-    this.frameIntervals.fill(0);
-    this.frameTimestamps.fill(0);
-    this.frameSampleCount = 0;
-    this.frameSampleCursor = 0;
-    this.lastFrameTimestamp = 0;
-    this.lastStatsTime = 0;
-    this.lastQualitySampleTime = 0;
-    this.lastFrameMs = 0;
-    this.averageFrameMs = 0;
-    this.slowWindows = 0;
-    this.fastWindows = 0;
+    this.atlas = makeAtlas(cell.width, cell.height, this.pixelRatio);
+    this.stride = bounds.width < 900 ? 2 : 4;
+    this.rebuildRenderIndices();
+    this.historyCount = 0;
+    this.historyCursor = 0;
+    this.previousFrame = 0;
+    this.lastReport = 0;
+    this.lastQualityCheck = 0;
+    this.slowChecks = 0;
+    this.fastChecks = 0;
   }
 
   render(timestamp: number, seasonProgress: number, reducedMotion: boolean) {
-    const buffers = this.buffers;
+    const grid = this.grid;
     const atlas = this.atlas;
-    if (!buffers || !atlas || !this.width || !this.height) return;
+    if (!grid || !atlas || !this.width || !this.height) return;
 
-    const frameStart = performance.now();
-    this.recordFrameInterval(timestamp);
-    const progress = clamp(seasonProgress, 0, 1);
+    const renderStart = performance.now();
+    this.collectFrame(timestamp);
     const time = reducedMotion ? 0 : timestamp / 1000;
-    const rotation = reducedMotion ? 0 : (time * TAU) / 20;
-    const cosRotation = Math.cos(rotation);
-    const sinRotation = Math.sin(rotation);
-    const cosPitch = Math.cos(CAMERA_PITCH);
-    const sinPitch = Math.sin(CAMERA_PITCH);
-    const centerX = this.width / 2;
-    const centerY = buffers.centerY;
-    const cloud = this.cloud;
-    const { depths, glyphs, materials, shades, opacities } = buffers;
-    depths.fill(Number.POSITIVE_INFINITY);
-    glyphs.fill(255);
-    const stride = this.stride;
-    const sampleStride = stride > 1 ? stride : 1;
-
-    for (let index = 0; index < cloud.count; index += sampleStride) {
+    const angle = reducedMotion ? 0 : time * (Math.PI / 10);
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const pitchCosine = Math.cos(CAMERA_ELEVATION);
+    const pitchSine = Math.sin(CAMERA_ELEVATION);
+    const seasonalAlpha = Math.round(clamp(seasonProgress) * 255);
+    const buffers = grid;
+    buffers.depth.fill(Number.POSITIVE_INFINITY);
+    buffers.glyph.fill(0);
+    buffers.kind.fill(255);
+    buffers.occupiedCount = 0;
+    const { cloud } = this;
+    for (let selectedIndex = 0; selectedIndex < this.renderCount; selectedIndex++) {
+      const index = this.renderIndices[selectedIndex];
       const kind = cloud.kinds[index];
-      const decorative = kind >= TREE_KIND.garland;
-      if (decorative && progress <= 0.004) continue;
-      const pointOffset = index * 3;
-      const x = cloud.positions[pointOffset];
-      const y = cloud.positions[pointOffset + 1];
-      const z = cloud.positions[pointOffset + 2];
-      const rotatedX = x * cosRotation + z * sinRotation;
-      const rotatedZ = z * cosRotation - x * sinRotation;
-      const relativeY = y - TARGET_Y;
-      const cameraY = relativeY * cosPitch - rotatedZ * sinPitch;
-      const cameraZ = relativeY * sinPitch + rotatedZ * cosPitch;
-      const depth = CAMERA_DISTANCE - cameraZ;
-      if (depth <= 0.35) continue;
+      if (kind >= TREE_KIND.bauble && seasonalAlpha === 0) continue;
 
-      const scale = buffers.focalLength / depth;
-      const screenX = centerX + rotatedX * scale * HORIZONTAL_SCALE;
-      const screenY = centerY - cameraY * scale;
-      const column = Math.floor((screenX - buffers.offsetX) / buffers.cellWidth);
-      const row = Math.floor((screenY - buffers.offsetY) / buffers.cellHeight);
+      const offset = index * 3;
+      const x = cloud.positions[offset];
+      const y = cloud.positions[offset + 1];
+      const z = cloud.positions[offset + 2];
+      const fixed = kind === TREE_KIND.ground;
+      const rotatedX = fixed ? x : x * cosine + z * sine;
+      const rotatedZ = fixed ? z : z * cosine - x * sine;
+      const vertical = y - CAMERA_TARGET_HEIGHT;
+      const cameraY = vertical * pitchCosine - rotatedZ * pitchSine;
+      const cameraZ = vertical * pitchSine + rotatedZ * pitchCosine;
+      const depth = CAMERA_RANGE - cameraZ;
+      if (depth <= 0.2) continue;
+      const scale = buffers.focal / depth;
+      const screenX = this.width / 2 + rotatedX * scale * HORIZONTAL_SCALE;
+      const screenY = buffers.centerY - cameraY * scale;
+      const column = Math.floor(screenX / buffers.cellWidth);
+      const row = Math.floor(screenY / buffers.cellHeight);
       if (column < 0 || column >= buffers.columns || row < 0 || row >= buffers.rows) continue;
       const cell = row * buffers.columns + column;
-      const depthBias = kind === TREE_KIND.garland ? 0.065
-        : kind === TREE_KIND.ornament ? 0.085
-          : kind === TREE_KIND.light ? 0.035
-            : kind === TREE_KIND.star ? 0.38 + (cloud.gains[index] > 1.2 ? 0.02 : 0)
-              : kind === TREE_KIND.trunk && y < 0.35 ? 0.1
-                : 0;
-      const surfaceDepth = depth - depthBias;
-      if (surfaceDepth >= depths[cell]) continue;
+      const bias = kind === TREE_KIND.star ? 0.16
+        : kind === TREE_KIND.light ? 0.035
+          : kind === TREE_KIND.bauble ? 0.055
+            : kind === TREE_KIND.garland ? 0.025
+              : 0;
+      if (depth - bias >= buffers.depth[cell]) continue;
+      if (!buffers.glyph[cell]) buffers.occupied[buffers.occupiedCount++] = cell;
 
-      const nx = cloud.normals[pointOffset];
-      const ny = cloud.normals[pointOffset + 1];
-      const nz = cloud.normals[pointOffset + 2];
-      const normalX = nx * cosRotation + nz * sinRotation;
-      const normalZ = nz * cosRotation - nx * sinRotation;
-      const normalY = ny * cosPitch - normalZ * sinPitch;
-      const pitchedZ = ny * sinPitch + normalZ * cosPitch;
-      const diffuse = Math.max(0, normalX * -0.42 + normalY * 0.73 + pitchedZ * 0.54);
-      const rimBase = 1 - Math.min(1, Math.abs(pitchedZ));
-      const rim = rimBase * rimBase * rimBase * 0.16;
-      let brightness = 0.31 + diffuse * 0.62 + rim + (cloud.gains[index] - 0.8) * 0.24;
+      const normalX = cloud.normals[offset];
+      const normalY = cloud.normals[offset + 1];
+      const normalZ = cloud.normals[offset + 2];
+      const turnedNormalX = fixed ? normalX : normalX * cosine + normalZ * sine;
+      const turnedNormalZ = fixed ? normalZ : normalZ * cosine - normalX * sine;
+      const litNormalY = normalY * pitchCosine - turnedNormalZ * pitchSine;
+      const litNormalZ = normalY * pitchSine + turnedNormalZ * pitchCosine;
+      const diffuse = Math.max(0, turnedNormalX * -0.42 + litNormalY * 0.72 + litNormalZ * 0.55);
+      let brightness = (0.64 + diffuse * 0.7) * cloud.gains[index];
+      let glyph = 0;
 
       if (kind === TREE_KIND.light) {
-        const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(time * 3.25 + cloud.phases[index]));
-        brightness = 0.72 + twinkle * 0.48;
-      } else if (kind === TREE_KIND.garland) {
-        brightness = Math.max(0.76, brightness * 1.22) * (0.94 + 0.1 * Math.sin(time * 1.7 + cloud.phases[index]));
-      } else if (kind === TREE_KIND.ornament) {
-        brightness = Math.max(0.58, brightness) + Math.pow(diffuse, 8) * 0.62;
+        brightness = 0.92 + 0.26 * Math.sin(time * 1.7 + cloud.phases[index]);
+        glyph = CHARACTER_RAMP.indexOf('*');
       } else if (kind === TREE_KIND.star) {
-        brightness = Math.max(0.92, brightness + 0.19 + 0.05 * Math.sin(time * 1.3));
+        brightness = 1.22 + 0.12 * Math.sin(time * 1.4);
+        glyph = STAR_GLYPH;
+      } else if (kind === TREE_KIND.garland || kind === TREE_KIND.ribbon) {
+        brightness = Math.max(0.9, brightness * 1.16);
+        glyph = CHARACTER_RAMP.indexOf('#');
+      } else if (kind === TREE_KIND.ground) {
+        brightness *= 1.1;
+        glyph = cloud.gains[index] > 0.7 ? CHARACTER_RAMP.indexOf('.') : CHARACTER_RAMP.indexOf(',');
+      } else if (kind === TREE_KIND.snow) {
+        glyph = CHARACTER_RAMP.indexOf(':');
+      } else if (kind === TREE_KIND.bauble || kind === TREE_KIND.gift) {
+        brightness += Math.pow(diffuse, 8) * 0.7;
+        glyph = CHARACTER_RAMP.indexOf(kind === TREE_KIND.bauble ? '&' : 'H');
       } else if (kind === TREE_KIND.trunk) {
-        brightness = Math.max(0.52, brightness);
+        glyph = CHARACTER_RAMP.indexOf('i');
+      } else {
+        glyph = 2 + Math.round(clamp(brightness * 0.65 + cloud.gains[index] * 0.035) * 15);
       }
-      brightness = clamp(brightness, 0.14, 1.24);
-
-      depths[cell] = surfaceDepth;
-      glyphs[cell] = kind === TREE_KIND.star
-        ? GLYPHS.indexOf('★')
-        : kind === TREE_KIND.garland
-          ? GLYPHS.indexOf('=')
-          : kind === TREE_KIND.trunk
-            ? GLYPHS.indexOf('+')
-            : Math.round(clamp(brightness, 0, 1) * (FOLIAGE_GLYPH_COUNT - 1));
-      materials[cell] = cloud.materials[index];
-      shades[cell] = Math.round(clamp(0.36 + brightness * 0.55, 0, 1) * (SHADE_LEVELS - 1));
-      opacities[cell] = decorative ? Math.round(progress * 255) : 255;
+      const attenuation = clamp(1.1 - (depth - 4.5) * 0.065, 0.65, 1.1);
+      brightness = clamp(brightness * attenuation, 0, 1.5);
+      buffers.depth[cell] = depth - bias;
+      buffers.color[cell] = cloud.materials[index];
+      buffers.shade[cell] = Math.max(1, Math.min(SHADE_STEPS - 1, Math.round((brightness / 1.5) * (SHADE_STEPS - 1))));
+      buffers.glyph[cell] = Math.max(1, Math.min(CHARACTER_RAMP.length - 1, glyph));
+      buffers.alpha[cell] = kind >= TREE_KIND.bauble ? seasonalAlpha : 255;
+      buffers.kind[cell] = kind;
     }
 
+    this.addCharacterHalos(seasonalAlpha);
     this.context.clearRect(0, 0, this.width, this.height);
-    for (let cell = 0; cell < glyphs.length; cell++) {
-      const glyph = glyphs[cell];
-      if (glyph === 255) continue;
-      const column = cell % buffers.columns;
+    const tileWidth = atlas.cellWidth;
+    const tileHeight = atlas.cellHeight;
+    for (let occupiedIndex = 0; occupiedIndex < buffers.occupiedCount; occupiedIndex++) {
+      const cell = buffers.occupied[occupiedIndex];
+      const glyph = buffers.glyph[cell];
       const row = Math.floor(cell / buffers.columns);
-      const material = materials[cell];
-      const shade = shades[cell];
-      const sourceX = glyph * atlas.tileWidth;
-      const sourceY = (material * SHADE_LEVELS + shade) * atlas.tileHeight;
-      this.context.globalAlpha = opacities[cell] / 255;
+      const column = cell - row * buffers.columns;
+      const color = buffers.color[cell];
+      const shade = buffers.shade[cell];
+      this.context.globalAlpha = buffers.alpha[cell] / 255;
       this.context.drawImage(
-        atlas.image,
-        sourceX,
-        sourceY,
-        atlas.tileWidth,
-        atlas.tileHeight,
-        buffers.offsetX + column * buffers.cellWidth,
-        buffers.offsetY + row * buffers.cellHeight,
+        atlas.canvas,
+        glyph * tileWidth,
+        (color * SHADE_STEPS + shade) * tileHeight,
+        tileWidth,
+        tileHeight,
+        column * buffers.cellWidth,
+        row * buffers.cellHeight,
         buffers.cellWidth,
         buffers.cellHeight,
       );
     }
-
-    if (progress > 0.02) this.drawGlows(time, rotation, progress);
     this.context.globalAlpha = 1;
-    this.context.globalCompositeOperation = 'source-over';
-
-    this.lastFrameMs = performance.now() - frameStart;
-    this.averageFrameMs = this.averageFrameMs
-      ? this.averageFrameMs * 0.88 + this.lastFrameMs * 0.12
-      : this.lastFrameMs;
-    this.updateDiagnostics(timestamp, rotation);
+    const elapsed = performance.now() - renderStart;
+    this.averageRenderTime = this.averageRenderTime
+      ? this.averageRenderTime * 0.88 + elapsed * 0.12
+      : elapsed;
+    this.reportPerformance(timestamp, angle);
   }
 
-  private drawGlows(time: number, rotation: number, progress: number) {
-    const buffers = this.buffers;
-    const atlas = this.atlas;
-    if (!buffers || !atlas) return;
-    const cosRotation = Math.cos(rotation);
-    const sinRotation = Math.sin(rotation);
-    const cosPitch = Math.cos(CAMERA_PITCH);
-    const sinPitch = Math.sin(CAMERA_PITCH);
-    const cloud = this.cloud;
-
-    this.context.globalCompositeOperation = 'screen';
-    for (let index = 0; index < cloud.glowCount; index++) {
-      const offset = index * 3;
-      const x = cloud.glowPositions[offset];
-      const y = cloud.glowPositions[offset + 1];
-      const z = cloud.glowPositions[offset + 2];
-      const star = index === cloud.glowCount - 1;
-      const rotatedX = x * cosRotation + z * sinRotation;
-      const rotatedZ = z * cosRotation - x * sinRotation;
-      const relativeY = y - TARGET_Y;
-      const cameraY = relativeY * cosPitch - rotatedZ * sinPitch;
-      const cameraZ = relativeY * sinPitch + rotatedZ * cosPitch;
-      const depth = CAMERA_DISTANCE - cameraZ;
-      if (depth <= 0.35) continue;
-      const scale = buffers.focalLength / depth;
-      const screenX = this.width / 2 + rotatedX * scale * HORIZONTAL_SCALE;
-      const screenY = buffers.centerY - cameraY * scale;
-      const column = Math.floor((screenX - buffers.offsetX) / buffers.cellWidth);
-      const row = Math.floor((screenY - buffers.offsetY) / buffers.cellHeight);
-      if (column < 0 || column >= buffers.columns || row < 0 || row >= buffers.rows) continue;
-      const cell = row * buffers.columns + column;
-      if (depth - (star ? 0.38 : 0) > buffers.depths[cell] + 0.14) continue;
-
-      const material = cloud.glowMaterials[index];
-      const phase = cloud.glowPhases[index];
-      const twinkle = 0.72 + 0.28 * Math.sin(time * 2.7 + phase);
-      const starGlow = material === TREE_MATERIAL.gold && index === cloud.glowCount - 1;
-      const size = starGlow ? 88 : material === TREE_MATERIAL.garland ? 36 : 48;
-      this.context.globalAlpha = progress * (starGlow ? 0.34 + twinkle * 0.18 : 0.2 + twinkle * 0.14);
-      this.context.drawImage(atlas.glows[material], screenX - size / 2, screenY - size / 2, size, size);
+  private addCharacterHalos(seasonalAlpha: number) {
+    const grid = this.grid;
+    if (!grid) return;
+    for (let index = 0; index < grid.occupiedCount; index++) {
+      const cell = grid.occupied[index];
+      const kind = grid.kind[cell];
+      if ((kind !== TREE_KIND.light && kind !== TREE_KIND.star) || grid.shade[cell] < 12) continue;
+      const row = Math.floor(cell / grid.columns);
+      const column = cell - row * grid.columns;
+      if (row < 1 || row >= grid.rows - 1 || column < 1 || column >= grid.columns - 1) continue;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const neighbor = cell + dy * grid.columns + dx;
+          if (grid.depth[neighbor] <= grid.depth[cell] + 0.035 || grid.glyph[neighbor]) continue;
+          grid.occupied[grid.occupiedCount++] = neighbor;
+          grid.depth[neighbor] = grid.depth[cell] + 0.04;
+          grid.glyph[neighbor] = CHARACTER_RAMP.indexOf(Math.abs(dx) + Math.abs(dy) === 1 ? ':' : '.');
+          grid.color[neighbor] = TREE_MATERIAL.halo;
+          grid.shade[neighbor] = kind === TREE_KIND.star ? 11 : 7;
+          grid.alpha[neighbor] = seasonalAlpha;
+          grid.kind[neighbor] = 12;
+        }
+      }
     }
   }
 
-  private recordFrameInterval(timestamp: number) {
-    if (this.lastFrameTimestamp > 0) {
-      const interval = timestamp - this.lastFrameTimestamp;
+  private rebuildRenderIndices() {
+    const { cloud } = this;
+    const selected = new Uint32Array(cloud.count);
+    let count = 0;
+    for (let index = 0; index < cloud.count; index++) {
+      const kind = cloud.kinds[index];
+      if ((kind === TREE_KIND.foliage || kind === TREE_KIND.snow) && index % this.stride !== 0) continue;
+      selected[count++] = index;
+    }
+    this.renderIndices = selected.slice(0, count);
+    this.renderCount = count;
+  }
+
+  private collectFrame(timestamp: number) {
+    if (this.previousFrame > 0) {
+      const interval = timestamp - this.previousFrame;
       if (interval > 0 && interval < 1000) {
-        this.frameIntervals[this.frameSampleCursor] = interval;
-        this.frameTimestamps[this.frameSampleCursor] = timestamp;
-        this.frameSampleCursor = (this.frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY;
-        this.frameSampleCount = Math.min(this.frameSampleCount + 1, FRAME_SAMPLE_CAPACITY);
+        this.frameTimes[this.historyCursor] = interval;
+        this.frameAt[this.historyCursor] = timestamp;
+        this.historyCursor = (this.historyCursor + 1) % HISTORY_LENGTH;
+        this.historyCount = Math.min(this.historyCount + 1, HISTORY_LENGTH);
       }
     }
-    this.lastFrameTimestamp = timestamp;
+    this.previousFrame = timestamp;
   }
 
-  private getRollingFrameStats(timestamp: number) {
-    let total = 0;
-    const intervals: number[] = [];
-    for (let index = 0; index < this.frameSampleCount; index++) {
-      const age = timestamp - this.frameTimestamps[index];
-      const interval = this.frameIntervals[index];
-      if (age <= FRAME_SAMPLE_WINDOW_MS && interval > 0) {
-        total += interval;
-        intervals.push(interval);
+  private reportPerformance(timestamp: number, angle: number) {
+    if (timestamp - this.lastReport < 1000) return;
+    let intervalSum = 0;
+    let intervalCount = 0;
+    const samples: number[] = [];
+    for (let index = 0; index < this.historyCount; index++) {
+      const interval = this.frameTimes[index];
+      if (timestamp - this.frameAt[index] <= ROLLING_WINDOW_MS && interval > 0) {
+        intervalSum += interval;
+        samples.push(interval);
+        intervalCount++;
       }
     }
-    if (!intervals.length) return null;
-    intervals.sort((left, right) => left - right);
-    const averageMs = total / intervals.length;
-    const p95Ms = intervals[Math.min(intervals.length - 1, Math.floor(intervals.length * 0.95))];
-    return {
-      averageFps: 1000 / averageMs,
-      minimumFps: 1000 / p95Ms,
-      p95Ms,
-    };
-  }
+    if (!intervalCount) return;
+    samples.sort((left, right) => left - right);
+    const averageFps = 1000 / (intervalSum / intervalCount);
+    const p95FrameMs = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))];
 
-  private updateDiagnostics(timestamp: number, rotation: number) {
-    if (timestamp - this.lastStatsTime < 1000) return;
-    const stats = this.getRollingFrameStats(timestamp);
-    if (!stats) return;
-
-    const minimumStride = this.width < 500 ? 2 : this.width < 900 ? 2 : 1;
-    const maximumStride = this.width < 500 ? 3 : this.width < 900 ? 4 : 5;
-    if (timestamp - this.lastQualitySampleTime >= QUALITY_SAMPLE_INTERVAL_MS) {
-      this.lastQualitySampleTime = timestamp;
-      if (stats.averageFps < 29) {
-        this.slowWindows++;
-        this.fastWindows = 0;
-      } else if (stats.averageFps > 38 && stats.p95Ms < 30) {
-        this.fastWindows++;
-        this.slowWindows = 0;
+    if (timestamp - this.lastQualityCheck >= 1800) {
+      this.lastQualityCheck = timestamp;
+      if (averageFps < 29) {
+        this.slowChecks++;
+        this.fastChecks = 0;
+      } else if (averageFps > 38 && p95FrameMs < 30) {
+        this.fastChecks++;
+        this.slowChecks = 0;
       } else {
-        this.slowWindows = 0;
-        this.fastWindows = 0;
+        this.fastChecks = 0;
+        this.slowChecks = 0;
       }
-      if (this.slowWindows >= 2 && this.stride < maximumStride) {
+      if (this.slowChecks >= 2 && this.stride < 8) {
         this.stride++;
-        this.slowWindows = 0;
-        this.fastWindows = 0;
-      } else if (this.fastWindows >= 5 && this.stride > minimumStride) {
+        this.slowChecks = 0;
+        this.rebuildRenderIndices();
+      } else if (this.fastChecks >= 5 && this.stride > 2) {
         this.stride--;
-        this.fastWindows = 0;
-        this.slowWindows = 0;
+        this.fastChecks = 0;
+        this.rebuildRenderIndices();
       }
     }
 
-    this.canvas.dataset.treeFps = String(Math.round(stats.averageFps));
-    this.canvas.dataset.treeP05Fps = String(Math.round(stats.minimumFps));
-    this.canvas.dataset.treeP95FrameMs = stats.p95Ms.toFixed(1);
+    this.canvas.dataset.treeFps = averageFps.toFixed(1);
     this.canvas.dataset.treePoints = String(this.cloud.count);
-    this.canvas.dataset.treeSamples = String(Math.ceil(this.cloud.count / this.stride));
+    this.canvas.dataset.treeSamples = String(this.renderCount);
     this.canvas.dataset.treeStride = String(this.stride);
-    this.canvas.dataset.treeFrameMs = this.averageFrameMs.toFixed(1);
-    this.canvas.dataset.treeRotation = `${Math.round((rotation / TAU) * 360) % 360}`;
-    this.lastStatsTime = timestamp;
+    this.canvas.dataset.treeP95FrameMs = p95FrameMs.toFixed(1);
+    this.canvas.dataset.treeFrameMs = this.averageRenderTime.toFixed(2);
+    this.canvas.dataset.treeRotation = `${Math.round((angle / (Math.PI * 2)) * 360) % 360}`;
+    this.lastReport = timestamp;
   }
 }
