@@ -217,3 +217,48 @@ The focused pass did not change application code or rewrite application copy. It
 - The existing foreground hero heading and descriptive copy sit directly over the tree's crown, so the star is not consistently distinguishable at all angles. The bottom branches also sit behind the contents label/cards; semi-transparent card surfaces can reveal faint glyphs beneath them.
 - The glyph field reads as a tapered, layered tree and visibly changes with rotation, but small ornaments, the spiral garland and the trunk are less individually legible than the detailed specification requests at the existing hero size. Moving the tree or changing page content/layering would violate the tree-only integration constraint.
 - Desktop frame rate varied during browser-tool sessions; the representative short probe measured 22 FPS, below the 30-FPS target. Tablet and mobile samples exceeded 30 FPS. Adaptive sampling is active, but a sustained desktop device-lab benchmark remains outstanding.
+
+## K. Final ASCII tree visual and performance pass
+
+This section supersedes the visual limitations and short performance sample in section J. The page layout, copy, typography, navigation, and non-tree sections were left unchanged.
+
+### Final renderer changes
+
+- Reframed the tree within its existing canvas to clear the hero copy and contents label while preserving the full crown, branches, and trunk.
+- Increased the projected visibility of the baubles, garland, trunk, and fairy lights without changing their attachment to the rotating tree.
+- Refined the gold topper's five-point profile and retained its front/rear surfaces on crossed 3D planes. The topper is part of the shared rotating point cloud, not a screen-space overlay.
+- Replaced startup-limited quality checks with rolling frame-interval measurements and hysteresis that remain active throughout rendering. Desktop quality can increase its point stride when the rolling frame rate falls and recover after sustained headroom; tablet and mobile retain their stride-2 baseline.
+
+### Persistent visual evidence
+
+The following captures are saved in `reverse-engineering/evidence/ascii-tree/` and show the live browser output:
+
+| Viewport | Default | Christmas |
+|---|---|---|
+| Desktop, 1440×900 | `desktop-default-1440x900.png` | `desktop-christmas-1440x900.png` |
+| Tablet, 768×1024 | `tablet-default-768x1024.png` | `tablet-christmas-768x1024.png` |
+| Mobile, 390×844 | `mobile-default-390x844.png` | `mobile-christmas-390x844.png` |
+
+The Christmas captures were refreshed after the final star-geometry adjustment. The live tree continued rotating between captures, so the screenshots show multiple orientations.
+
+### Sustained rotation benchmarks
+
+Each viewport was warmed up for six seconds, then measured for at least 30 seconds while the tree continued rotating. FPS is measured from browser `requestAnimationFrame` timestamps; minimum FPS is the lowest count in any one-second bucket. Frame-time percentiles use the measured frame intervals. Sample counts and renderer times are the canvas diagnostics sampled once per second.
+
+| Viewport | Duration | Average FPS | Minimum 1-second FPS | Frame interval p50 / p90 / p95 / p99 / max | Active stride / points sampled | Average renderer frame time |
+|---|---:|---:|---:|---|---:|---:|
+| 1440×900 | 30.23 s | 35.00 | 31 | 33.3 / 33.4 / 33.4 / 50.1 / 100.1 ms | 2 / 46,277 of 92,553 | 3.04 ms |
+| 768×1024 | 30.23 s | 44.66 | 37 | 16.7 / 33.4 / 33.4 / 49.9 / 83.3 ms | 2 / 46,277 of 92,553 | 3.43 ms |
+| 390×844 | 30.20 s | 59.50 | 59 | 16.7 / 16.7 / 16.7 / 16.8 / 33.3 ms | 2 / 46,277 of 92,553 | 2.76 ms |
+
+During desktop warm-up, adaptive quality raised the initial stride from 1 to 2; the stride stayed at 2 for the full measurement. Tablet and mobile remained at stride 2 throughout warm-up and measurement. All measured desktop one-second buckets stayed above 30 FPS.
+
+Test environment: HeadlessChrome 159.0.0.0 on Linux, browser-reported `hardwareConcurrency=1`, `deviceMemory=2 GB`, and `devicePixelRatio=1`. This constrained browser-tool environment is explicitly recorded; the results are not represented as a physical desktop device-lab test.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| Six live browser screenshots | Saved to the repository evidence directory in both themes at all three requested viewports |
+| Tree rotation and decorations | Verified in the Christmas captures at multiple orientations; the entire tree remains within the existing canvas |
+| Sustained performance | All three 30-second rotation runs averaged above 30 FPS; desktop's lowest one-second bucket was 31 FPS |

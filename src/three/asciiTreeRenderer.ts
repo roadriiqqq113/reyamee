@@ -6,13 +6,17 @@ import {
   type PointCloud,
 } from './asciiTreeGeometry';
 
-const GLYPHS = '.:-~=+*xv%&#@W';
+const GLYPHS = '.:-~=+*xv%&#@W★';
+const FOLIAGE_GLYPH_COUNT = GLYPHS.length - 1;
 const SHADE_LEVELS = 8;
 const TAU = Math.PI * 2;
-const HORIZONTAL_SCALE = 1.18;
+const HORIZONTAL_SCALE = 1.3;
 const CAMERA_DISTANCE = 4.8;
 const CAMERA_PITCH = 0.11;
 const TARGET_Y = 1.36;
+const FRAME_SAMPLE_CAPACITY = 120;
+const FRAME_SAMPLE_WINDOW_MS = 2200;
+const QUALITY_SAMPLE_INTERVAL_MS = 1800;
 
 const PALETTE: readonly [number, number, number][] = [
   [22, 75, 42],
@@ -44,6 +48,7 @@ interface ScreenBuffers {
   offsetY: number;
   cellWidth: number;
   cellHeight: number;
+  centerY: number;
   focalLength: number;
   depths: Float32Array;
   glyphs: Uint8Array;
@@ -128,9 +133,13 @@ export class AsciiTreeRenderer {
   private height = 0;
   private dpr = 1;
   private stride = 1;
-  private frameCount = 0;
-  private fpsWindowStart = 0;
+  private readonly frameIntervals = new Float32Array(FRAME_SAMPLE_CAPACITY);
+  private readonly frameTimestamps = new Float64Array(FRAME_SAMPLE_CAPACITY);
+  private frameSampleCount = 0;
+  private frameSampleCursor = 0;
+  private lastFrameTimestamp = 0;
   private lastStatsTime = 0;
+  private lastQualitySampleTime = 0;
   private lastFrameMs = 0;
   private averageFrameMs = 0;
   private slowWindows = 0;
@@ -160,9 +169,12 @@ export class AsciiTreeRenderer {
     const rows = Math.max(1, Math.floor(this.height / cell.height));
     const gridWidth = columns * cell.width;
     const gridHeight = rows * cell.height;
+    const wideLayout = this.width >= 900;
+    const scaleRatio = this.width >= 900 ? 0.34 : this.width < 500 ? 0.3 : 0.34;
+    const widthRatio = this.width >= 900 ? 0.5 : 0.6;
     const worldScale = Math.min(
-      this.height * 0.7 / TREE_HEIGHT,
-      this.width * 0.76 / 2.2,
+      this.height * scaleRatio / TREE_HEIGHT,
+      this.width * widthRatio / 2.2,
     );
 
     this.buffers = {
@@ -172,6 +184,7 @@ export class AsciiTreeRenderer {
       offsetY: (this.height - gridHeight) / 2,
       cellWidth: cell.width,
       cellHeight: cell.height,
+      centerY: this.height * (wideLayout ? 0.72 : this.width < 500 ? 0.5 : 0.53),
       focalLength: worldScale * CAMERA_DISTANCE,
       depths: new Float32Array(columns * rows),
       glyphs: new Uint8Array(columns * rows),
@@ -181,6 +194,13 @@ export class AsciiTreeRenderer {
     };
     this.atlas = createGlyphAtlas(cell.width, cell.height, this.dpr);
     this.stride = this.width < 900 ? 2 : 1;
+    this.frameIntervals.fill(0);
+    this.frameTimestamps.fill(0);
+    this.frameSampleCount = 0;
+    this.frameSampleCursor = 0;
+    this.lastFrameTimestamp = 0;
+    this.lastStatsTime = 0;
+    this.lastQualitySampleTime = 0;
     this.lastFrameMs = 0;
     this.averageFrameMs = 0;
     this.slowWindows = 0;
@@ -193,6 +213,7 @@ export class AsciiTreeRenderer {
     if (!buffers || !atlas || !this.width || !this.height) return;
 
     const frameStart = performance.now();
+    this.recordFrameInterval(timestamp);
     const progress = clamp(seasonProgress, 0, 1);
     const time = reducedMotion ? 0 : timestamp / 1000;
     const rotation = reducedMotion ? 0 : (time * TAU) / 20;
@@ -201,7 +222,7 @@ export class AsciiTreeRenderer {
     const cosPitch = Math.cos(CAMERA_PITCH);
     const sinPitch = Math.sin(CAMERA_PITCH);
     const centerX = this.width / 2;
-    const centerY = this.height / 2;
+    const centerY = buffers.centerY;
     const cloud = this.cloud;
     const { depths, glyphs, materials, shades, opacities } = buffers;
     depths.fill(Number.POSITIVE_INFINITY);
@@ -217,9 +238,8 @@ export class AsciiTreeRenderer {
       const x = cloud.positions[pointOffset];
       const y = cloud.positions[pointOffset + 1];
       const z = cloud.positions[pointOffset + 2];
-      const billboard = kind === TREE_KIND.star;
-      const rotatedX = billboard ? x : x * cosRotation + z * sinRotation;
-      const rotatedZ = billboard ? z : z * cosRotation - x * sinRotation;
+      const rotatedX = x * cosRotation + z * sinRotation;
+      const rotatedZ = z * cosRotation - x * sinRotation;
       const relativeY = y - TARGET_Y;
       const cameraY = relativeY * cosPitch - rotatedZ * sinPitch;
       const cameraZ = relativeY * sinPitch + rotatedZ * cosPitch;
@@ -233,13 +253,20 @@ export class AsciiTreeRenderer {
       const row = Math.floor((screenY - buffers.offsetY) / buffers.cellHeight);
       if (column < 0 || column >= buffers.columns || row < 0 || row >= buffers.rows) continue;
       const cell = row * buffers.columns + column;
-      if (depth >= depths[cell]) continue;
+      const depthBias = kind === TREE_KIND.garland ? 0.065
+        : kind === TREE_KIND.ornament ? 0.085
+          : kind === TREE_KIND.light ? 0.035
+            : kind === TREE_KIND.star ? 0.38 + (cloud.gains[index] > 1.2 ? 0.02 : 0)
+              : kind === TREE_KIND.trunk && y < 0.35 ? 0.1
+                : 0;
+      const surfaceDepth = depth - depthBias;
+      if (surfaceDepth >= depths[cell]) continue;
 
       const nx = cloud.normals[pointOffset];
       const ny = cloud.normals[pointOffset + 1];
       const nz = cloud.normals[pointOffset + 2];
-      const normalX = billboard ? nx : nx * cosRotation + nz * sinRotation;
-      const normalZ = billboard ? nz : nz * cosRotation - nx * sinRotation;
+      const normalX = nx * cosRotation + nz * sinRotation;
+      const normalZ = nz * cosRotation - nx * sinRotation;
       const normalY = ny * cosPitch - normalZ * sinPitch;
       const pitchedZ = ny * sinPitch + normalZ * cosPitch;
       const diffuse = Math.max(0, normalX * -0.42 + normalY * 0.73 + pitchedZ * 0.54);
@@ -249,18 +276,26 @@ export class AsciiTreeRenderer {
 
       if (kind === TREE_KIND.light) {
         const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(time * 3.25 + cloud.phases[index]));
-        brightness = 0.47 + twinkle * 0.58;
+        brightness = 0.72 + twinkle * 0.48;
       } else if (kind === TREE_KIND.garland) {
-        brightness *= 0.92 + 0.12 * Math.sin(time * 1.7 + cloud.phases[index]);
+        brightness = Math.max(0.76, brightness * 1.22) * (0.94 + 0.1 * Math.sin(time * 1.7 + cloud.phases[index]));
       } else if (kind === TREE_KIND.ornament) {
-        brightness += Math.pow(diffuse, 8) * 0.62;
+        brightness = Math.max(0.58, brightness) + Math.pow(diffuse, 8) * 0.62;
       } else if (kind === TREE_KIND.star) {
-        brightness += 0.19 + 0.05 * Math.sin(time * 1.3);
+        brightness = Math.max(0.92, brightness + 0.19 + 0.05 * Math.sin(time * 1.3));
+      } else if (kind === TREE_KIND.trunk) {
+        brightness = Math.max(0.52, brightness);
       }
       brightness = clamp(brightness, 0.14, 1.24);
 
-      depths[cell] = depth;
-      glyphs[cell] = Math.round(clamp(brightness, 0, 1) * (GLYPHS.length - 1));
+      depths[cell] = surfaceDepth;
+      glyphs[cell] = kind === TREE_KIND.star
+        ? GLYPHS.indexOf('★')
+        : kind === TREE_KIND.garland
+          ? GLYPHS.indexOf('=')
+          : kind === TREE_KIND.trunk
+            ? GLYPHS.indexOf('+')
+            : Math.round(clamp(brightness, 0, 1) * (FOLIAGE_GLYPH_COUNT - 1));
       materials[cell] = cloud.materials[index];
       shades[cell] = Math.round(clamp(0.36 + brightness * 0.55, 0, 1) * (SHADE_LEVELS - 1));
       opacities[cell] = decorative ? Math.round(progress * 255) : 255;
@@ -318,8 +353,8 @@ export class AsciiTreeRenderer {
       const y = cloud.glowPositions[offset + 1];
       const z = cloud.glowPositions[offset + 2];
       const star = index === cloud.glowCount - 1;
-      const rotatedX = star ? x : x * cosRotation + z * sinRotation;
-      const rotatedZ = star ? z : z * cosRotation - x * sinRotation;
+      const rotatedX = x * cosRotation + z * sinRotation;
+      const rotatedZ = z * cosRotation - x * sinRotation;
       const relativeY = y - TARGET_Y;
       const cameraY = relativeY * cosPitch - rotatedZ * sinPitch;
       const cameraZ = relativeY * sinPitch + rotatedZ * cosPitch;
@@ -327,57 +362,96 @@ export class AsciiTreeRenderer {
       if (depth <= 0.35) continue;
       const scale = buffers.focalLength / depth;
       const screenX = this.width / 2 + rotatedX * scale * HORIZONTAL_SCALE;
-      const screenY = this.height / 2 - cameraY * scale;
+      const screenY = buffers.centerY - cameraY * scale;
       const column = Math.floor((screenX - buffers.offsetX) / buffers.cellWidth);
       const row = Math.floor((screenY - buffers.offsetY) / buffers.cellHeight);
       if (column < 0 || column >= buffers.columns || row < 0 || row >= buffers.rows) continue;
       const cell = row * buffers.columns + column;
-      if (depth > buffers.depths[cell] + 0.14) continue;
+      if (depth - (star ? 0.38 : 0) > buffers.depths[cell] + 0.14) continue;
 
       const material = cloud.glowMaterials[index];
       const phase = cloud.glowPhases[index];
       const twinkle = 0.72 + 0.28 * Math.sin(time * 2.7 + phase);
       const starGlow = material === TREE_MATERIAL.gold && index === cloud.glowCount - 1;
-      const size = starGlow ? 88 : material === TREE_MATERIAL.garland ? 32 : 48;
-      this.context.globalAlpha = progress * (starGlow ? 0.36 + twinkle * 0.2 : 0.22 + twinkle * 0.16);
+      const size = starGlow ? 88 : material === TREE_MATERIAL.garland ? 36 : 48;
+      this.context.globalAlpha = progress * (starGlow ? 0.34 + twinkle * 0.18 : 0.2 + twinkle * 0.14);
       this.context.drawImage(atlas.glows[material], screenX - size / 2, screenY - size / 2, size, size);
     }
   }
 
+  private recordFrameInterval(timestamp: number) {
+    if (this.lastFrameTimestamp > 0) {
+      const interval = timestamp - this.lastFrameTimestamp;
+      if (interval > 0 && interval < 1000) {
+        this.frameIntervals[this.frameSampleCursor] = interval;
+        this.frameTimestamps[this.frameSampleCursor] = timestamp;
+        this.frameSampleCursor = (this.frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY;
+        this.frameSampleCount = Math.min(this.frameSampleCount + 1, FRAME_SAMPLE_CAPACITY);
+      }
+    }
+    this.lastFrameTimestamp = timestamp;
+  }
+
+  private getRollingFrameStats(timestamp: number) {
+    let total = 0;
+    const intervals: number[] = [];
+    for (let index = 0; index < this.frameSampleCount; index++) {
+      const age = timestamp - this.frameTimestamps[index];
+      const interval = this.frameIntervals[index];
+      if (age <= FRAME_SAMPLE_WINDOW_MS && interval > 0) {
+        total += interval;
+        intervals.push(interval);
+      }
+    }
+    if (!intervals.length) return null;
+    intervals.sort((left, right) => left - right);
+    const averageMs = total / intervals.length;
+    const p95Ms = intervals[Math.min(intervals.length - 1, Math.floor(intervals.length * 0.95))];
+    return {
+      averageFps: 1000 / averageMs,
+      minimumFps: 1000 / p95Ms,
+      p95Ms,
+    };
+  }
+
   private updateDiagnostics(timestamp: number, rotation: number) {
-    this.frameCount++;
-    if (!this.fpsWindowStart) this.fpsWindowStart = timestamp;
     if (timestamp - this.lastStatsTime < 1000) return;
-    const elapsed = timestamp - this.fpsWindowStart;
-    const seconds = Math.max(0.001, elapsed / 1000);
-    const fps = Math.round(this.frameCount / seconds);
-    if (elapsed < 2500) {
-      const minimumStride = this.width < 900 ? 2 : 1;
-      if (fps < 28 && this.stride < 2) {
+    const stats = this.getRollingFrameStats(timestamp);
+    if (!stats) return;
+
+    const minimumStride = this.width < 500 ? 2 : this.width < 900 ? 2 : 1;
+    const maximumStride = this.width < 500 ? 3 : this.width < 900 ? 4 : 5;
+    if (timestamp - this.lastQualitySampleTime >= QUALITY_SAMPLE_INTERVAL_MS) {
+      this.lastQualitySampleTime = timestamp;
+      if (stats.averageFps < 29) {
         this.slowWindows++;
         this.fastWindows = 0;
-      } else if (fps > 45 && this.stride > minimumStride) {
+      } else if (stats.averageFps > 38 && stats.p95Ms < 30) {
         this.fastWindows++;
         this.slowWindows = 0;
       } else {
         this.slowWindows = 0;
         this.fastWindows = 0;
       }
-      if (this.slowWindows >= 2) {
+      if (this.slowWindows >= 2 && this.stride < maximumStride) {
         this.stride++;
         this.slowWindows = 0;
-      } else if (this.fastWindows >= 5) {
+        this.fastWindows = 0;
+      } else if (this.fastWindows >= 5 && this.stride > minimumStride) {
         this.stride--;
         this.fastWindows = 0;
+        this.slowWindows = 0;
       }
     }
-    this.canvas.dataset.treeFps = String(fps);
+
+    this.canvas.dataset.treeFps = String(Math.round(stats.averageFps));
+    this.canvas.dataset.treeP05Fps = String(Math.round(stats.minimumFps));
+    this.canvas.dataset.treeP95FrameMs = stats.p95Ms.toFixed(1);
     this.canvas.dataset.treePoints = String(this.cloud.count);
     this.canvas.dataset.treeSamples = String(Math.ceil(this.cloud.count / this.stride));
+    this.canvas.dataset.treeStride = String(this.stride);
     this.canvas.dataset.treeFrameMs = this.averageFrameMs.toFixed(1);
     this.canvas.dataset.treeRotation = `${Math.round((rotation / TAU) * 360) % 360}`;
-    this.frameCount = 0;
-    this.fpsWindowStart = timestamp;
     this.lastStatsTime = timestamp;
   }
 }

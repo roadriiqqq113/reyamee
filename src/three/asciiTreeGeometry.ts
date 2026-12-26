@@ -154,25 +154,82 @@ function pointInPolygon(x: number, y: number, vertices: Float32Array) {
 }
 
 function buildStar(builder: PointBuilder, random: () => number) {
-  const outer = 0.15;
-  const inner = 0.068;
+  const outer = 0.45;
+  const inner = outer * 0.38;
+  const horizontalScale = 0.82;
+  const verticalScale = 1.2;
+  const centerY = TREE_TOP + 0.22;
   const vertices = new Float32Array(20);
   for (let index = 0; index < 10; index++) {
     const radius = index % 2 === 0 ? outer : inner;
-    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+    const angle = Math.PI / 2 + (index * Math.PI) / 5;
     vertices[index * 2] = Math.cos(angle) * radius;
     vertices[index * 2 + 1] = Math.sin(angle) * radius;
   }
 
-  let written = 0;
-  let attempts = 0;
-  while (written < 520 && attempts < 6000) {
-    attempts++;
-    const x = (random() * 2 - 1) * outer;
-    const y = (random() * 2 - 1) * outer;
-    if (!pointInPolygon(x, y, vertices)) continue;
-    builder.add(x, TREE_TOP + y, (random() - 0.5) * 0.018, 0, 0, 1, TREE_MATERIAL.gold, TREE_KIND.star, 1.1, random() * Math.PI * 2);
-    written++;
+  for (const yaw of [0, Math.PI / 2]) {
+    const cosYaw = Math.cos(yaw);
+    const sinYaw = Math.sin(yaw);
+    for (const face of [-1, 1]) {
+      let written = 0;
+      let attempts = 0;
+      while (written < 700 && attempts < 8000) {
+        attempts++;
+        const x = (random() * 2 - 1) * outer;
+        const y = (random() * 2 - 1) * outer;
+        if (!pointInPolygon(x, y, vertices)) continue;
+        const starX = x * horizontalScale;
+        const starY = y * verticalScale;
+        const z = face * 0.03;
+        builder.add(
+          starX * cosYaw + z * sinYaw,
+          centerY + starY,
+          z * cosYaw - starX * sinYaw,
+          face * sinYaw,
+          0,
+          face * cosYaw,
+          TREE_MATERIAL.gold,
+          TREE_KIND.star,
+          1.1,
+          random() * Math.PI * 2,
+        );
+        written++;
+      }
+    }
+
+    for (let edge = 0; edge < 10; edge++) {
+      const nextEdge = (edge + 1) % 10;
+      const x0 = vertices[edge * 2] * horizontalScale;
+      const y0 = vertices[edge * 2 + 1] * verticalScale;
+      const x1 = vertices[nextEdge * 2] * horizontalScale;
+      const y1 = vertices[nextEdge * 2 + 1] * verticalScale;
+      const edgeNormalLength = Math.hypot(x0 + x1, y0 + y1) || 1;
+      const edgeNormalX = (x0 + x1) / edgeNormalLength;
+      const edgeNormalY = (y0 + y1) / edgeNormalLength;
+      for (let segment = 0; segment <= 36; segment++) {
+        const amount = segment / 36;
+        const x = x0 + (x1 - x0) * amount;
+        const y = y0 + (y1 - y0) * amount;
+        for (let side = -1; side <= 1; side++) {
+          const z = side * 0.03;
+          const sideNormalX = side === 0 ? edgeNormalX * cosYaw : side * sinYaw;
+          const sideNormalY = side === 0 ? edgeNormalY : 0;
+          const sideNormalZ = side === 0 ? -edgeNormalX * sinYaw : side * cosYaw;
+          builder.add(
+            x * cosYaw + z * sinYaw,
+            centerY + y,
+            z * cosYaw - x * sinYaw,
+            sideNormalX,
+            sideNormalY,
+            sideNormalZ,
+            TREE_MATERIAL.gold,
+            TREE_KIND.star,
+            1.36,
+            random() * Math.PI * 2,
+          );
+        }
+      }
+    }
   }
 }
 
@@ -251,8 +308,8 @@ export function createChristmasTreePointCloud(): PointCloud {
 
   for (let index = 0; index < 1050; index++) {
     const angle = random() * Math.PI * 2;
-    const y = 0.04 + random() * 0.48;
-    const radius = 0.052 + Math.sin(y * 17) * 0.004;
+    const y = -0.12 + random() * 0.6;
+    const radius = 0.058 + Math.sin(y * 17) * 0.004;
     builder.add(
       Math.cos(angle) * radius,
       y,
@@ -272,7 +329,7 @@ export function createChristmasTreePointCloud(): PointCloud {
     const y = 0.38 + along * 2.18;
     const t = (y - 0.25) / 2.22;
     const angle = along * Math.PI * 2 * 3.6 + 0.42;
-    const radius = radiusAt(t) * 1.035 + 0.024;
+    const radius = radiusAt(t) * 1.14 + 0.044;
     const swag = -0.035 * Math.abs(Math.sin(angle * 1.65));
     builder.add(
       Math.cos(angle) * radius,
@@ -288,15 +345,15 @@ export function createChristmasTreePointCloud(): PointCloud {
     );
   }
 
-  const sphere = fibonacciSphere(144);
+  const sphere = fibonacciSphere(256);
   for (let ornament = 0; ornament < 30; ornament++) {
     const t = (ornament + 0.35 + random() * 0.3) / 30;
     const y = 0.48 + t * 1.86;
     const angle = ornament * 2.399963 + random() * 0.45;
-    const outerRadius = radiusAt(t) * 1.075 + 0.012;
+    const outerRadius = radiusAt(t) * 1.22 + 0.08;
     const cx = Math.cos(angle) * outerRadius;
     const cz = Math.sin(angle) * outerRadius;
-    const radius = 0.072 + (1 - t) * 0.012;
+    const radius = 0.13 + (1 - t) * 0.015;
     const material = ornament % 5 === 0 ? TREE_MATERIAL.silver
       : ornament % 3 === 0 ? TREE_MATERIAL.gold
         : TREE_MATERIAL.red;
@@ -364,7 +421,7 @@ export function createChristmasTreePointCloud(): PointCloud {
   }
 
   buildStar(builder, random);
-  glowPositions.push(0, TREE_TOP, 0);
+  glowPositions.push(0, TREE_TOP + 0.22, 0);
   glowMaterials.push(TREE_MATERIAL.gold);
   glowPhases.push(0.4);
 

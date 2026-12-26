@@ -99,7 +99,7 @@ export function AsciiChristmasTree({ seasonProgress }: { seasonProgress: number 
     <canvas
       ref={canvasRef}
       className="absolute inset-0 z-[1] h-full w-full pointer-events-none select-none"
-      style={{ background: 'transparent', opacity: 0.7 }}
+      style={{ background: 'transparent' }}
       aria-hidden="true"
       data-tree-renderer="ascii-point-cloud"
     />
