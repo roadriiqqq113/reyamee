@@ -2,12 +2,49 @@ import { useRef, useState } from 'react';
 import { MAIN_LETTER, type SectionId } from '../content';
 import { SectionHeader } from '../components/SectionHeader';
 import { useRevealOnScroll } from '../lib/anim';
+import { supabase } from '../lib/supabase';
+
+type SubmissionStatus = 'idle' | 'sending' | 'sent' | 'error';
 
 export function MainLetterSection({ onNavigate }: { onNavigate: (id: SectionId) => void }) {
   const root = useRevealOnScroll();
   const [reply, setReply] = useState('');
-  const [sent, setSent] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState<SubmissionStatus>('idle');
+  const [errorMessage, setErrorMessage] = useState('');
   const letterRef = useRef<HTMLDivElement>(null);
+  const isSubmitting = useRef(false);
+
+  const submitReply = async () => {
+    const message = reply.trim();
+
+    if (!message || isSubmitting.current) return;
+
+    if (!supabase) {
+      setSubmissionStatus('error');
+      setErrorMessage('قاعدة البيانات مو مهيأة بهالنسخة بعد. ما انحفظت رسالتج.');
+      return;
+    }
+
+    isSubmitting.current = true;
+    setSubmissionStatus('sending');
+    setErrorMessage('');
+
+    try {
+      const { error } = await supabase
+        .from('main_letter_replies')
+        .insert({ message });
+
+      if (error) throw error;
+
+      setSubmissionStatus('sent');
+    } catch (error) {
+      console.error('Could not save the main letter reply:', error);
+      setSubmissionStatus('error');
+      setErrorMessage('ما گدرت أحفظ رسالتج هالمرة. تأكدي من الاتصال وجربي مرة ثانية.');
+    } finally {
+      isSubmitting.current = false;
+    }
+  };
 
   return (
     <div ref={root} className="min-h-dvh bg-ivory-warm">
@@ -41,13 +78,14 @@ export function MainLetterSection({ onNavigate }: { onNavigate: (id: SectionId) 
             {MAIN_LETTER.paragraphs.map((p, i) => (
               <p
                 key={i}
-                className={`text-ink ${
+                className={[
+                  'text-ink',
                   i === 0
                     ? 'ar-quote text-2xl sm:text-[1.7rem] text-emerald-ink'
                     : i === MAIN_LETTER.paragraphs.length - 1
                     ? 'ar-quote text-2xl text-crimson'
-                    : 'ar-body text-lg sm:text-xl'
-                }`}
+                    : 'ar-body text-lg sm:text-xl',
+                ].join(' ')}
               >
                 {p}
               </p>
@@ -71,7 +109,7 @@ export function MainLetterSection({ onNavigate }: { onNavigate: (id: SectionId) 
         </div>
       </section>
 
-      {/* Voluntary reply */}
+      {/* Voluntary reply — stored in Bolt Database */}
       <section className="max-w-2xl mx-auto px-5 sm:px-10 pb-24">
         <div className="reveal paper-card rounded-2xl p-7 sm:p-10 border-r-4 border-r-crimson">
           <h2 className="font-display text-2xl text-emerald-deep mb-4">
@@ -83,32 +121,55 @@ export function MainLetterSection({ onNavigate }: { onNavigate: (id: SectionId) 
             ومو لازم تكتبين شي أصلاً خلي المكان مثل ما هو إذا ما ودج
           </p>
 
-          {!sent ? (
-            <div>
+          {submissionStatus !== 'sent' ? (
+            <div aria-busy={submissionStatus === 'sending'}>
               <textarea
                 value={reply}
-                onChange={(e) => setReply(e.target.value)}
+                onChange={(event) => {
+                  setReply(event.target.value);
+                  if (submissionStatus === 'error') {
+                    setSubmissionStatus('idle');
+                    setErrorMessage('');
+                  }
+                }}
                 placeholder="شنو ببالج يا ريومة؟"
                 rows={4}
+                maxLength={5000}
+                dir="rtl"
+                aria-label="رد ريام على الرسالة الرئيسية"
                 className="w-full rounded-xl bg-ivory-deep/60 border border-gold/40 px-4 py-3 font-body text-ink placeholder:text-ink-soft/60 focus:outline-none focus:border-gold resize-y"
               />
-              <div className="mt-4 flex items-center gap-3">
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
-                  onClick={() => { if (reply.trim()) setSent(true); }}
-                  disabled={!reply.trim()}
+                  type="button"
+                  onClick={submitReply}
+                  disabled={!reply.trim() || submissionStatus === 'sending'}
                   className="px-6 py-2.5 rounded-full btn-solid-emerald font-medium disabled:opacity-40"
                 >
-                  خليها هنا
+                  {submissionStatus === 'sending'
+                    ? 'دا نحفظ كلامج...'
+                    : submissionStatus === 'error'
+                    ? 'حاولي مرة ثانية'
+                    : 'خليها هنا'}
                 </button>
-                <p className="font-body text-xs text-ink-soft">
-                  اللي تكتبينه ما ينرسل لأي مكان
+                <p
+                  aria-live="polite"
+                  className={submissionStatus === 'error'
+                    ? 'font-body text-xs text-crimson'
+                    : 'font-body text-xs text-ink-soft'}
+                >
+                  {submissionStatus === 'error'
+                    ? errorMessage
+                    : submissionStatus === 'sending'
+                    ? 'لحظة، دا تنحفظ رسالتج...'
+                    : 'كلامج ينحفظ بقاعدة البيانات حتى أرجع أقراه، وما يظهر للزوار.'}
                 </p>
               </div>
             </div>
           ) : (
             <div className="rounded-xl bg-emerald-deep/8 border border-gold/40 p-6 text-center">
               <p className="ar-quote text-xl text-emerald-deep">
-                خليتي كلامج هنا يا ريومة
+                وصلت رسالتج وانحفظت يا ريومة
               </p>
               <p className="mt-3 font-body text-sm text-ink-soft">
                 «{reply.trim()}»
