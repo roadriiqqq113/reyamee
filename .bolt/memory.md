@@ -4,7 +4,7 @@
 
 - Personal, one-off birthday gift website: «لأنج ريام» — an interactive letter experience for a person named Reyam, birthday 2026.
 - Arabic-first, Baghdadi-dialect voice, full RTL experience with 8 sections: البداية (dedication/entry), الشخص اللي إنتيها, لأنج ريام, رسايل ليج (5 letters in envelopes), افتحي امگنت (6 situational letters), خط زمني للأمنيات, تذكارات صغيرونة (downloadable cards), الرسالة الرئيسية with optional private reply note.
-- Audience is a single recipient; secondary user is the gift-giver authoring it. No accounts, backend, tracking, or cookies — all local/private by design (reply stays on-device).
+- Audience is a single recipient; secondary user is the gift-giver authoring it. No user accounts, tracking, or cookies. The only backend feature is the optional main-letter reply, stored in the project's Bolt Database table `main_letter_replies`; public visitors can insert a reply but cannot read, update, or delete replies.
 
 ## Brand personality & voice
 
