@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "preview": "npx wrangler preview",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "deploy": "npx wrangler deploy"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.3",
